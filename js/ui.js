@@ -131,6 +131,11 @@ export function confirmBox(message, { okLabel = "Ya", danger = false } = {}) {
 }
 
 // ---------- layout ----------
+let lastTabIndex = -1;
+let glideFrom = -1;
+let glideStart = 0;
+const GLIDE_MS = 450;
+
 const TABS = [
   { href: "#/dashboard", label: "Dashboard", icon: "home", key: "dashboard" },
   { href: "#/vendors", label: "Vendor", icon: "store", key: "vendors" },
@@ -141,6 +146,19 @@ const TABS = [
 
 export function shell({ title, tab = "", back = "", action = "", body = "", sub = "" }) {
   const biz = state.biz || {};
+  // "Smart move": the active-tab pill glides from the previous tab to this one
+  // Screens redraw the shell more than once (loading → data), so the glide keeps
+  // running across redraws by resuming with a negative delay.
+  const idx = TABS.findIndex((t) => t.key === tab);
+  const now = performance.now();
+  if (idx >= 0 && idx !== lastTabIndex) {
+    glideFrom = lastTabIndex >= 0 ? lastTabIndex : idx;
+    glideStart = now;
+    lastTabIndex = idx;
+  }
+  const elapsed = now - glideStart;
+  const from = elapsed < GLIDE_MS ? glideFrom : idx;
+  const glider = idx >= 0 ? `<span class="nav-glider" aria-hidden="true" style="--from:${from};--to:${idx};animation-delay:-${Math.round(Math.min(elapsed, GLIDE_MS))}ms"></span>` : "";
   const nav = TABS.map((t) => `
     <a href="${t.href}" class="nav-item ${t.key === tab ? "active" : ""}" ${t.key === tab ? 'aria-current="page"' : ""}>
       <span class="nav-ico">${icon(t.icon, 20)}</span><span>${t.label}</span>
@@ -164,7 +182,7 @@ export function shell({ title, tab = "", back = "", action = "", body = "", sub 
       ${subBanner()}
       <main class="content">${body}</main>
     </div>
-    <nav class="bottom-nav" aria-label="Navigasi utama">${nav}</nav>
+    <nav class="bottom-nav" aria-label="Navigasi utama">${glider}${nav}</nav>
   </div>`;
 }
 
@@ -318,4 +336,29 @@ export function authError(e) {
     "permission-denied": "Tiada kebenaran. Pastikan langganan anda aktif."
   };
   return map[c] || e?.message || "Ralat tidak diketahui.";
+}
+
+// ---------- motion ----------
+export const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Count numbers up from 0 for elements marked data-count (fmt: int | rm | pct)
+export function animateCounts(scope = document) {
+  const els = scope.querySelectorAll("[data-count]:not([data-counted])");
+  if (!els.length) return;
+  const fmt = { int, rm, pct: (v) => Math.round(v) + "%" };
+  els.forEach((el) => {
+    el.dataset.counted = "1";
+    const target = Number(el.dataset.count) || 0;
+    const f = fmt[el.dataset.fmt] || int;
+    if (reducedMotion() || target === 0) { el.textContent = f(target); return; }
+    const dur = 900, t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur);
+      const eased = 1 - Math.pow(1 - k, 3);
+      el.textContent = f(target * eased);
+      if (k < 1) requestAnimationFrame(step); else el.textContent = f(target);
+    };
+    el.textContent = f(0);
+    requestAnimationFrame(step);
+  });
 }

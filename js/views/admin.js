@@ -69,7 +69,7 @@ export async function list(root) {
         <label class="search search-sm"><span class="sr">Cari bisnes</span>${icon("search", 18, "#6B726C")}<input id="q" type="search" placeholder="Cari bisnes, emel atau kod" value="${esc(filter)}"></label>
       </div>
       <section class="kpis">
-        <div class="stat stat-dark"><span class="label">Hasil bulanan (MRR)</span><b>${rm(active.length * PRICE)}</b><span class="small">${active.length} bisnes × ${rm(PRICE)}</span></div>
+        <div class="stat stat-dark"><span class="label">Hasil bulanan (MRR)</span><b data-count="${active.length * PRICE}" data-fmt="rm">${rm(active.length * PRICE)}</b><span class="small">${active.length} bisnes × ${rm(PRICE)}</span></div>
         <div class="stat"><span class="label">Pro berbayar</span><b>${active.length}</b><span class="muted small">${soon.length} tamat dalam 7 hari</span></div>
         <div class="stat"><span class="label">Dalam percubaan</span><b class="warn">${trial.length}</b><span class="muted small">bakal pelanggan Pro</span></div>
         <div class="stat"><span class="label">Pelan Percuma</span><b>${free.length}</b><span class="muted small">daripada ${biz.length} berdaftar · ${biz.length ? Math.round((active.length / biz.length) * 100) : 0}% naik taraf</span></div>
@@ -108,7 +108,7 @@ export async function list(root) {
       </div>`;
 
     const qi = root.querySelector("#q");
-    qi.addEventListener("input", () => { filter = qi.value; const pos = qi.selectionStart; draw(); const n = root.querySelector("#q"); n.focus(); n.setSelectionRange(pos, pos); });
+    qi.addEventListener("input", () => { root.querySelector(".admin-main").classList.add("still"); filter = qi.value; const pos = qi.selectionStart; draw(); const n = root.querySelector("#q"); n.focus(); n.setSelectionRange(pos, pos); });
     root.querySelectorAll("[data-ext]").forEach((btn) => btn.addEventListener("click", async () => {
       const b = biz.find((x) => x.id === btn.dataset.ext);
       if (!(await confirmBox(`Beri ${b.name} Pro 30 hari tanpa rekod bayaran?`, { okLabel: "Beri Pro" }))) return;

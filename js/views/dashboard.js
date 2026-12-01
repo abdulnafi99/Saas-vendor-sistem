@@ -59,19 +59,19 @@ export default async function dashboard(root) {
 
     <section class="glass hero-card">
       <div class="row between"><span class="label">Kadar laku · ${esc(label)}</span><span class="pill">${int(activeVendors)} vendor aktif</span></div>
-      <div class="big">${rate}%</div>
+      <div class="big" data-count="${rate}" data-fmt="pct">${rate}%</div>
       <div class="meter"><span style="width:${rate}%"></span></div>
       <span class="muted small">${int(sold)} daripada ${int(sold + returned)} unit yang sudah dikira telah terjual</span>
     </section>
 
     <section class="grid-2 stats">
-      <div class="stat"><span class="label">Dihantar</span><b>${int(units)}</b><span class="muted small">unit · ${deliveries.length} hantaran</span></div>
-      <div class="stat"><span class="label">Terjual</span><b class="good">${int(sold)}</b><span class="muted small">unit</span></div>
-      <div class="stat"><span class="label">Dipulangkan</span><b>${int(returned)}</b><span class="muted small">unit tidak laku</span></div>
-      <div class="stat"><span class="label">Masih di kedai</span><b>${int(openUnits)}</b><span class="muted small">belum dikira</span></div>
-      <div class="stat"><span class="label">Jualan</span><b>${rm(sales)}</b><span class="muted small">hasil dari unit terjual</span></div>
-      <div class="stat"><span class="label">Untung bersih</span><b class="${gross - loss >= 0 ? "good" : "bad"}">${rm(gross - loss)}</b><span class="muted small">untung kasar ${rm(gross)} − rugi ${rm(loss)}</span></div>
-      <div class="stat stat-dark span-2"><span class="label">Tertunggak (semua masa)</span><b>${rm(owed)}</b><span class="small">${owingCount} vendor belum bayar penuh</span></div>
+      <div class="stat"><span class="label">Dihantar</span><b data-count="${units}" data-fmt="int">${int(units)}</b><span class="muted small">unit · ${deliveries.length} hantaran</span></div>
+      <div class="stat"><span class="label">Terjual</span><b class="good" data-count="${sold}" data-fmt="int">${int(sold)}</b><span class="muted small">unit</span></div>
+      <div class="stat"><span class="label">Dipulangkan</span><b data-count="${returned}" data-fmt="int">${int(returned)}</b><span class="muted small">unit tidak laku</span></div>
+      <div class="stat"><span class="label">Masih di kedai</span><b data-count="${openUnits}" data-fmt="int">${int(openUnits)}</b><span class="muted small">belum dikira</span></div>
+      <div class="stat"><span class="label">Jualan</span><b data-count="${sales}" data-fmt="rm">${rm(sales)}</b><span class="muted small">hasil dari unit terjual</span></div>
+      <div class="stat"><span class="label">Untung bersih</span><b class="${gross - loss >= 0 ? "good" : "bad"}" data-count="${gross - loss}" data-fmt="rm">${rm(gross - loss)}</b><span class="muted small">untung kasar ${rm(gross)} − rugi ${rm(loss)}</span></div>
+      <div class="stat stat-dark span-2"><span class="label">Tertunggak (semua masa)</span><b data-count="${owed}" data-fmt="rm">${rm(owed)}</b><span class="small">${owingCount} vendor belum bayar penuh</span></div>
     </section>
 
     <a href="#/deliver" class="btn btn-gold btn-block btn-lg">${icon("plus", 20, "#1F3D2B", 2.4)} Hantar Stok Baru</a>
