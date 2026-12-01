@@ -197,3 +197,38 @@ export async function detail(root, [id]) {
 function bindOut(root) {
   root.querySelector("#a-out")?.addEventListener("click", () => signOut(auth));
 }
+
+// Shown when someone opens /admin without admin access: explains exactly how to fix it.
+export async function help(root) {
+  const u = state.user || {};
+  const err = state.adminError;
+  root.innerHTML = `
+  <div class="auth">
+    <div class="auth-hero">
+      <span class="blob blob-a" aria-hidden="true"></span><span class="blob blob-b" aria-hidden="true"></span>
+      <div class="brand"><span class="brand-mark">${LOGO}</span><span><span class="brand-name">MY VENDOR</span><span class="brand-tag">PANEL ADMIN</span></span></div>
+      <div class="auth-copy"><h1>Akaun ini belum admin</h1><p>Panel admin hanya untuk akaun yang didaftarkan dalam koleksi <b>admins</b>.</p></div>
+    </div>
+    <div class="auth-panel">
+      <div class="glass auth-card stack">
+        ${err ? `<div class="result result-warn small">Semakan admin gagal: ${esc(err.code === "permission-denied" ? "Firestore menolak akses — pastikan firestore.rules terkini sudah di-Publish." : err.message || err)}</div>` : ""}
+        <div class="field"><span class="label">Emel akaun</span><b>${esc(u.email || "—")}</b></div>
+        <div class="field"><span class="label">UID akaun ini</span>
+          <div class="refbox refbox-light"><code class="grow uid">${esc(u.uid || "—")}</code><button type="button" class="btn btn-gold btn-sm" id="copy-uid">Salin</button></div>
+        </div>
+        <ol class="steps small">
+          <li>Buka Firebase Console → <b>Firestore Database → Data</b>.</li>
+          <li>Cipta collection <code>admins</code> (huruf kecil).</li>
+          <li>Document ID: tampal <b>UID di atas</b>. Tambah field <code>name</code> = <code>Admin</code>. Save.</li>
+          <li>Kembali ke sini dan tekan <b>Semak semula</b>.</li>
+        </ol>
+        <button type="button" class="btn btn-primary btn-block" id="recheck">Semak semula</button>
+        <a href="#/dashboard" class="btn btn-ghost btn-block">Ke dashboard</a>
+      </div>
+    </div>
+  </div>`;
+  root.querySelector("#copy-uid").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(u.uid || ""); toast("UID disalin."); } catch { toast("Salin UID secara manual.", "warn"); }
+  });
+  root.querySelector("#recheck").addEventListener("click", () => location.reload());
+}

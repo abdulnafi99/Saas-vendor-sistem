@@ -24,8 +24,14 @@ const routes = {
   settings: () => import("./views/settings.js").then((m) => m.settings),
   subscribe: () => import("./views/settings.js").then((m) => m.subscribe),
   admin: () => import("./views/admin.js").then((m) => m.list),
-  "admin-biz": () => import("./views/admin.js").then((m) => m.detail)
+  "admin-biz": () => import("./views/admin.js").then((m) => m.detail),
+  "admin-help": () => import("./views/admin.js").then((m) => m.help)
 };
+
+// Short address: /admin opens the admin panel
+if (location.pathname.replace(/\/+$/, "") === "/admin" && !location.hash) {
+  history.replaceState(null, "", "/#/admin");
+}
 
 function parse() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -59,8 +65,9 @@ async function render() {
     if (PUBLIC.includes(name) || !name) {
       return go(state.isAdmin && !state.biz ? "#/admin" : state.biz ? "#/dashboard" : "#/onboard");
     }
-    if (name.startsWith("admin") && !state.isAdmin) return go("#/dashboard");
+    if (name.startsWith("admin") && !state.isAdmin) name = "admin-help";
     if (!name.startsWith("admin") && name !== "onboard" && !state.biz) {
+      if (state.bizError) return showError(state.bizError);
       return go(state.isAdmin ? "#/admin" : "#/onboard");
     }
     if (name === "onboard" && state.biz) return go("#/dashboard");
@@ -81,6 +88,13 @@ async function render() {
   }
 }
 
+function showError(e) {
+  const denied = e?.code === "permission-denied";
+  root.innerHTML = `<div class="fatal"><h2>Tidak dapat memuatkan akaun</h2>
+    <p>${esc(denied ? "Firestore menolak akses. Pastikan Firestore Database sudah dicipta dan firestore.rules sudah di-Publish dalam Firebase Console." : (e?.message || "Ralat tidak diketahui."))}</p>
+    <button type="button" class="btn btn-primary" onclick="location.reload()">Cuba lagi</button></div>`;
+}
+
 window.addEventListener("hashchange", render);
 
 root.innerHTML = loading();
@@ -90,17 +104,19 @@ onAuthStateChanged(auth, async (user) => {
   state.user = user;
   state.biz = null;
   state.isAdmin = false;
+  state.adminError = null;
+  state.bizError = null;
   if (user) {
-    try {
-      const [biz, adminSnap] = await Promise.all([
-        loadBusiness(user.uid),
-        getDoc(doc(db, "admins", user.uid)).catch(() => null)
-      ]);
-      state.biz = biz;
-      state.isAdmin = !!(adminSnap && adminSnap.exists());
-    } catch (e) {
-      console.error(e);
-    }
+    // Load the business profile and the admin flag independently, so one failing
+    // (e.g. rules not yet published) does not hide the other.
+    const [bizRes, adminRes] = await Promise.allSettled([
+      loadBusiness(user.uid),
+      getDoc(doc(db, "admins", user.uid))
+    ]);
+    if (bizRes.status === "fulfilled") state.biz = bizRes.value;
+    else { state.bizError = bizRes.reason; console.error(bizRes.reason); }
+    if (adminRes.status === "fulfilled") state.isAdmin = adminRes.value.exists();
+    else { state.adminError = adminRes.reason; console.error(adminRes.reason); }
   }
   authReady = true;
   render();
