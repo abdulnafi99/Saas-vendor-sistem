@@ -1,5 +1,5 @@
 import { auth, signOut, updatePassword } from "../firebase.js";
-import { state, shell, esc, rm, icon, fmtDate, toDate, loading, toast, busy, authError, formData, modal, isActive, downloadCSV, num } from "../ui.js";
+import { state, shell, esc, rm, icon, fmtDate, toDate, loading, toast, busy, authError, formData, modal, downloadCSV, num, planInfo, planLabel, usage, LIMITS, PRICE, TRIAL_DAYS, requirePro } from "../ui.js";
 import { updateBusinessProfile, submitSubPayment, myPendingSubPayment, getVendors, getProducts, outstanding } from "../data.js";
 
 // Payment details for the RM20 subscription
@@ -11,18 +11,20 @@ export const PAY = {
 };
 
 function subCard() {
-  const b = state.biz || {};
-  const until = toDate(b.activeUntil);
-  const active = isActive();
-  const days = until ? Math.ceil((until - new Date()) / 86400000) : 0;
-  const width = active ? Math.max(4, Math.min(100, Math.round((days / 30) * 100))) : 0;
+  const p = planInfo();
+  const u = usage();
+  let line = "", width = 0, cta = "Naik taraf ke Pro";
+  if (p.tier === "pro") { line = `Aktif hingga ${fmtDate(p.paidUntil)} · ${p.daysLeft} hari lagi`; width = Math.min(100, Math.round((p.daysLeft / 30) * 100)); cta = "Bayar RM20 untuk bulan depan"; }
+  else if (p.tier === "trial") { line = `Percubaan tamat ${fmtDate(p.trialEnds)} · ${p.daysLeft} hari lagi`; width = Math.round((p.daysLeft / TRIAL_DAYS) * 100); }
+  else if (p.tier === "free") { line = `${u.vendors}/${LIMITS.vendors} vendor · ${u.products}/${LIMITS.products} produk · ${u.monthDeliveries}/${LIMITS.deliveriesPerMonth} hantaran bulan ini`; width = Math.min(100, Math.round((u.monthDeliveries / LIMITS.deliveriesPerMonth) * 100)); }
+  else line = "Akaun dikunci oleh admin.";
   return `
   <section class="card card-dark stack-sm sub-card">
-    <div class="row between"><span class="gold strong tracking">LANGGANAN</span><span class="pill pill-light">${b.status === "locked" ? "Dikunci" : active ? "Aktif" : "Belum aktif"}</span></div>
-    <div class="row gap-xs baseline"><b class="xl">${rm(PAY.amount)}</b><span class="small">sebulan · Pelan Bulanan</span></div>
-    <div class="row between small"><span>${until ? (active ? "Aktif hingga " : "Tamat pada ") + fmtDate(until) : "Belum dibayar"}</span><span>${active ? days + " hari lagi" : ""}</span></div>
-    <div class="meter meter-gold"><span style="width:${width}%"></span></div>
-    <a href="#/subscribe" class="btn btn-gold btn-block">${active ? "Bayar RM20 untuk bulan depan" : "Bayar RM20 & aktifkan akaun"}</a>
+    <div class="row between"><span class="gold strong tracking">PELAN ANDA</span><span class="pill pill-light">${planLabel(p.tier)}</span></div>
+    <div class="row gap-xs baseline"><b class="xl">${p.tier === "free" ? "Percuma" : rm(PRICE)}</b><span class="small">${p.tier === "free" ? "dengan had" : p.tier === "trial" ? "percuma semasa percubaan" : "sebulan"}</span></div>
+    <div class="small">${esc(line)}</div>
+    <div class="meter meter-gold"><span style="width:${Math.max(width, 3)}%"></span></div>
+    ${p.tier === "locked" ? "" : `<a href="#/subscribe" class="btn btn-gold btn-block">${cta}</a>`}
   </section>`;
 }
 
@@ -42,7 +44,7 @@ export async function settings(root) {
       ${state.isAdmin ? `<a class="list-row" href="#/admin">${icon("user", 20)}<span class="grow strong">Panel admin</span></a>` : ""}
       <button type="button" class="list-row bad" id="out">${icon("logout", 20, "#8A2F1E")}<span class="grow strong">Log keluar</span></button>
     </section>
-    <p class="muted tiny center">MY VENDOR v1.0 · Kod rujukan anda: ${esc(b.refCode || "—")}</p>` });
+    <p class="muted tiny center">MY VENDOR v1.1 · Kod rujukan anda: ${esc(b.refCode || "—")}</p>` });
 
   root.querySelector("#edit").addEventListener("click", () => modal(`
     <h2 class="card-title">Edit profil bisnes</h2>
@@ -77,6 +79,7 @@ export async function settings(root) {
   }));
 
   root.querySelector("#export").addEventListener("click", async (e) => {
+    if (!requirePro("Eksport data")) return;
     const btn = e.currentTarget;
     busy(btn, true, "Menyediakan…");
     try {
@@ -101,18 +104,38 @@ export async function settings(root) {
 
 export async function subscribe(root) {
   const b = state.biz || {};
-  root.innerHTML = shell({ title: "Bayar langganan", tab: "settings", back: isActive() ? "#/settings" : "", body: loading() });
+  const plan = planInfo();
+  root.innerHTML = shell({ title: plan.tier === "pro" ? "Bayar langganan" : "Naik taraf ke Pro", tab: "settings", back: "#/settings", body: loading() });
   let pending = null;
   try { pending = await myPendingSubPayment(); } catch (e) { console.error(e); }
   const until = toDate(b.activeUntil);
   const base = until && until > new Date() ? until : new Date();
   const next = new Date(base.getTime() + 30 * 86400000);
 
+  const row = (label, free, pro) => `<tr><td>${label}</td><td class="num">${free}</td><td class="num strong forest">${pro}</td></tr>`;
   root.querySelector(".content").innerHTML = `
+    ${plan.tier === "pro" ? "" : `
+    <section class="card">
+      <div class="row between"><h2 class="h2">Percuma vs Pro</h2><span class="pill">${planLabel(plan.tier)}${plan.tier === "trial" ? ` · ${plan.daysLeft} hari lagi` : ""}</span></div>
+      <div class="tbl-wrap"><table class="tbl compare">
+        <thead><tr><th></th><th class="num">Percuma</th><th class="num">Pro ${rm(PRICE)}</th></tr></thead>
+        <tbody>
+          ${row("Vendor", LIMITS.vendors, "Tanpa had")}
+          ${row("Produk", LIMITS.products, "Tanpa had")}
+          ${row("Hantaran sebulan", LIMITS.deliveriesPerMonth, "Tanpa had")}
+          ${row("Laporan bulan lepas", "—", "✓")}
+          ${row("Eksport CSV / PDF", "—", "✓")}
+          ${row("Resit tanpa jenama MY VENDOR", "—", "✓")}
+          ${row("Penyata WhatsApp ke semua vendor", "—", "✓")}
+          ${row("Senarai perlu dikutip &amp; tertunggak", "—", "✓")}
+        </tbody>
+      </table></div>
+      <p class="hint">Data anda kekal walaupun turun ke Percuma.</p>
+    </section>`}
     <section class="card card-dark stack-xs sub-card">
       <span class="gold strong small">Jumlah perlu dibayar</span>
       <b class="xxl">${rm(PAY.amount)}</b>
-      <span class="small">Pelan Bulanan · aktif hingga ${fmtDate(next)} selepas disahkan</span>
+      <span class="small">Pro 30 hari · aktif hingga ${fmtDate(next)} selepas disahkan</span>
       <div class="refbox">
         <span class="grow small">Tulis kod ini di ruangan nota / rujukan bayaran<b class="block code">${esc(b.refCode || "")}</b></span>
         <button type="button" class="btn btn-gold btn-sm" id="copy">Salin</button>
@@ -122,7 +145,7 @@ export async function subscribe(root) {
     ${pending ? `
       <section class="result result-warn stack-xs" role="status">
         <b>${icon("clock", 18)} Menunggu semakan admin</b>
-        <span class="small">Bayaran ${esc(methodName(pending.method))} (ruj. ${esc(pending.ref)}) dihantar ${fmtDate(pending.createdAt, true)}. ${isActive() ? `Akaun anda kekal aktif hingga ${fmtDate(until)}.` : "Akaun akan diaktifkan sebaik bayaran disahkan."}</span>
+        <span class="small">Bayaran ${esc(methodName(pending.method))} (ruj. ${esc(pending.ref)}) dihantar ${fmtDate(pending.createdAt, true)}. ${plan.tier === "pro" ? `Pro anda kekal aktif hingga ${fmtDate(until)}.` : "Pro akan diaktifkan sebaik bayaran disahkan."}</span>
       </section>` : ""}
 
     <h2 class="h2">1. Bayar guna salah satu cara</h2>
@@ -147,7 +170,7 @@ export async function subscribe(root) {
       <div class="field"><label for="s-ref">No. rujukan transaksi</label><input id="s-ref" name="ref" required placeholder="Salin dari resit TNG / bank" autocomplete="off"></div>
       <button class="btn btn-gold btn-block btn-lg" type="submit">${pending ? "Hantar bayaran lain" : "Hantar untuk semakan"}</button>
     </form>
-    ${!isActive() ? `<button type="button" class="btn btn-ghost btn-block" id="out">Log keluar</button>` : ""}`;
+    `;
 
   root.querySelector("#copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(b.refCode || ""); toast("Kod disalin."); } catch { toast("Salin kod secara manual: " + b.refCode, "warn"); }
@@ -159,7 +182,7 @@ export async function subscribe(root) {
     if (!d.ref || d.ref.trim().length < 4) return toast("Masukkan no. rujukan transaksi.", "bad");
     const btn = e.target.querySelector("[type=submit]");
     busy(btn, true, "Menghantar…");
-    try { await submitSubPayment({ method: d.method, ref: d.ref }); toast("Dihantar. Admin akan semak dan aktifkan akaun anda."); subscribe(root); }
+    try { await submitSubPayment({ method: d.method, ref: d.ref }); toast("Dihantar. Admin akan semak dan aktifkan Pro untuk anda."); subscribe(root); }
     catch (err) { toast(authError(err), "bad"); busy(btn, false); }
   });
 }

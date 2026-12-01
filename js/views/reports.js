@@ -1,4 +1,4 @@
-import { state, shell, esc, rm, int, pct, icon, fmtDate, loading, num, monthRange, thisMonth, downloadCSV, toDate } from "../ui.js";
+import { state, shell, esc, rm, int, pct, icon, fmtDate, loading, num, monthRange, thisMonth, downloadCSV, toDate, isPro, requirePro, proLock } from "../ui.js";
 import { getDeliveriesBetween, getPaymentsBetween, getVendors, outstanding } from "../data.js";
 import { methodLabel } from "./vendors.js";
 
@@ -6,6 +6,8 @@ let month = thisMonth();
 
 export default async function reports(root) {
   root.innerHTML = shell({ title: "Laporan", tab: "reports", body: loading() });
+  const pro = isPro();
+  if (!pro) month = thisMonth(); // free plan: current month only
   const { start, end, label } = monthRange(month);
   const [dels, pays, vendors] = await Promise.all([getDeliveriesBetween(start, end), getPaymentsBetween(start, end), getVendors()]);
 
@@ -41,8 +43,8 @@ export default async function reports(root) {
   root.querySelector(".content").innerHTML = `
     <div class="filters no-print">
       <label class="sr" for="r-month">Bulan</label>
-      <input type="month" id="r-month" class="chip-input" value="${esc(month)}">
-      <button type="button" class="btn btn-ghost btn-sm" id="print">${icon("print", 18)} Cetak / PDF</button>
+      <input type="month" id="r-month" class="chip-input" value="${esc(month)}" ${pro ? "" : 'disabled title="Bulan lepas ialah ciri Pro"'}>
+      <button type="button" class="btn btn-ghost btn-sm" id="print">${icon("print", 18)} Cetak / PDF ${pro ? "" : proLock()}</button>
     </div>
     <div class="print-only"><h1>${esc(state.biz?.name || "")} — Laporan ${esc(label)}</h1></div>
 
@@ -55,6 +57,7 @@ export default async function reports(root) {
       <div class="row between"><span class="strong">Untung bersih</span><b class="xl">${rm(net)}</b></div>
       <div class="row between small"><span>Bayaran diterima bulan ini</span><b>${rm(collected)}</b></div>
     </section>
+    ${pro ? "" : `<a href="#/subscribe" class="card teaser"><span class="row between"><b>Laporan bulan-bulan lepas &amp; eksport</b>${proLock()}</span><span class="muted small">Pelan Percuma menunjukkan bulan semasa sahaja. Naik taraf untuk lihat sejarah dan muat turun CSV / PDF.</span></a>`}
     <p class="hint">Untung hanya dikira dari unit yang <b>sudah dikira terjual</b>. Hantaran yang belum dikutip tidak dimasukkan.</p>
 
     ${table("Prestasi vendor", ["Vendor", "Dihantar", "Terjual", "Pulang", "% laku", "Jualan", "Untung bersih"],
@@ -77,8 +80,8 @@ export default async function reports(root) {
     bayaran: () => downloadCSV(file("bayaran"), [["Tarikh", "Vendor", "Kaedah", "Jumlah (RM)", "Nota"], ...pays.map((p) => [dateStr(p.date), p.vendorName, methodLabel(p.method), num(p.amount).toFixed(2), p.note || ""])]),
     tunggakan: () => downloadCSV(file("tunggakan"), [["Vendor", "Telefon", "Jumlah jualan (RM)", "Sudah dibayar (RM)", "Tertunggak (RM)"], ...owing.map((v) => [v.name, v.phone || "", num(v.totalDue).toFixed(2), num(v.totalPaid).toFixed(2), outstanding(v).toFixed(2)])])
   };
-  root.querySelectorAll("[data-csv]").forEach((b) => b.addEventListener("click", () => csv[b.dataset.csv]()));
-  root.querySelector("#print").addEventListener("click", () => window.print());
+  root.querySelectorAll("[data-csv]").forEach((b) => b.addEventListener("click", () => { if (requirePro("Eksport CSV")) csv[b.dataset.csv](); }));
+  root.querySelector("#print").addEventListener("click", () => { if (requirePro("Cetak / PDF laporan")) window.print(); });
   root.querySelector("#r-month").addEventListener("change", (e) => { if (e.target.value) { month = e.target.value; reports(root); } });
 }
 
@@ -90,7 +93,7 @@ function dateStr(v) {
 function table(title, head, rows, key) {
   return `
   <section class="card">
-    <div class="row between"><h2 class="h2">${esc(title)}</h2><button type="button" class="btn btn-ghost btn-sm no-print" data-csv="${key}">${icon("download", 16)} CSV</button></div>
+    <div class="row between"><h2 class="h2">${esc(title)}</h2><button type="button" class="btn btn-ghost btn-sm no-print" data-csv="${key}">${icon("download", 16)} CSV${isPro() ? "" : " " + proLock()}</button></div>
     ${rows.length ? `<div class="tbl-wrap"><table class="tbl">
       <thead><tr>${head.map((h, i) => `<th class="${i ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead>
       <tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? "num" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>

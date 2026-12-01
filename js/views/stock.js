@@ -1,4 +1,4 @@
-import { state, shell, esc, rm, int, icon, fmtDate, loading, num, toast, busy, authError, empty, initials, waLink, dateTimeInput, dateInput } from "../ui.js";
+import { state, shell, esc, rm, int, icon, fmtDate, loading, num, toast, busy, authError, empty, initials, waLink, dateTimeInput, dateInput, checkLimit, isPro, usage, LIMITS, brandLine } from "../ui.js";
 import { getVendors, getProducts, createDelivery, getOpenDeliveries, getDelivery, settleDelivery, settleMath, getVendor } from "../data.js";
 import { go } from "../app.js";
 
@@ -54,6 +54,7 @@ export async function deliver(root, [vendorId] = []) {
       </section>
       <div class="field"><label for="d-note">Nota hantaran</label><textarea id="d-note" name="note" rows="2" placeholder="cth. Letak di rak depan kaunter"></textarea></div>
       <button class="btn btn-gold btn-block btn-lg" type="submit">${icon("doc", 20, "#1F3D2B")} Simpan &amp; jana resit</button>
+      ${isPro() ? "" : `<p class="hint center">Pelan Percuma: ${usage().monthDeliveries}/${LIMITS.deliveriesPerMonth} hantaran bulan ini.</p>`}
     </form>`;
 
   const recalc = () => {
@@ -79,6 +80,7 @@ export async function deliver(root, [vendorId] = []) {
     if (!vendor) return toast("Pilih vendor.", "bad");
     const items = avail.map((p) => ({ productId: p.id, name: p.name, qty: qty[p.id], cost: p.cost, price: p.price })).filter((i) => i.qty > 0);
     if (!items.length) return toast("Masukkan kuantiti sekurang-kurangnya satu produk.", "bad");
+    if (!checkLimit("deliveries")) return;
     const btn = f.querySelector("[type=submit]");
     busy(btn, true, "Menyimpan…");
     try {
@@ -197,7 +199,7 @@ export async function receipt(root, [id]) {
     `Kepada: ${d.vendorName}`, `Tarikh hantar: ${fmtDate(d.deliveredAt, true)}`, "", ...lines, "",
     s ? `Jumlah terjual: ${s.sold} unit\nJumlah perlu dibayar: ${rm(s.due)}` : `Jumlah: ${d.totals.units} unit (nilai jualan ${rm(d.totals.expectedRevenue)})`,
     "", "Terima kasih!"
-  ].join("\n");
+  ].join("\n") + brandLine();
 
   root.querySelector(".content").innerHTML = `
     <article class="card receipt printable">
@@ -222,6 +224,7 @@ export async function receipt(root, [id]) {
         <div class="row between small muted no-print"><span>Untung bersih anda</span><b>${rm(s.net)}</b></div>`
       : `<div class="row between"><span>Nilai jualan (jika semua laku)</span><b class="lg">${rm(d.totals.expectedRevenue)}</b></div>`}
       ${d.note ? `<p class="small muted">Nota: ${esc(d.note)}</p>` : ""}
+      ${isPro() ? "" : `<p class="tiny muted center brand-foot">Dibuat dengan MY VENDOR · saas-vendor-sistem.vercel.app</p>`}
     </article>
     <div class="grid-2 tight no-print">
       <button type="button" class="btn btn-ghost" id="print">${icon("print", 18)} Cetak / PDF</button>

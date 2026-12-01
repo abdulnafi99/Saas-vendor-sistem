@@ -2,7 +2,23 @@
 
 **Track Your Stock. Monitor Your Sales. Know Your Profit.**
 
-SaaS konsainan untuk pembekal makanan (kuih, bakeri, frozen food, kafe) yang hantar stok ke banyak kedai/vendor. RM20 sebulan, setiap bisnes ada ruang data sendiri.
+SaaS konsainan untuk pembekal makanan (kuih, bakeri, frozen food, kafe) yang hantar stok ke banyak kedai/vendor. Percuma untuk mula, Pro RM20 sebulan, setiap bisnes ada ruang data sendiri.
+
+## Pelan
+
+| | Percuma | Pro (RM20/bulan) |
+|---|---|---|
+| Vendor | 3 | Tanpa had |
+| Produk | 10 | Tanpa had |
+| Hantaran sebulan | 30 | Tanpa had |
+| Laporan bulan lepas, eksport CSV/PDF | — | ✓ |
+| Resit & penyata tanpa jenama MY VENDOR | — | ✓ |
+| Penyata WhatsApp ke semua vendor tertunggak | — | ✓ |
+| Senarai "perlu tindakan" (lewat kutip, tertunggak) | — | ✓ |
+
+- Akaun baru dapat **14 hari Pro percuma** (dikira dari `createdAt` bisnes), kemudian turun ke Percuma secara automatik. Data kekal.
+- Had vendor dan hantaran bulanan dikuatkuasa dalam `firestore.rules` melalui kiraan `stats` yang hanya boleh naik. Had produk dikuatkuasa dalam app sahaja.
+- Akaun yang dikunci admin tidak boleh menulis apa-apa data.
 
 Dibina dengan HTML, CSS dan JavaScript biasa (tiada React/Vue/Tailwind, tiada build step), Firebase Authentication + Cloud Firestore, dan dihoskan di Vercel sebagai PWA.
 
@@ -20,12 +36,12 @@ Dibina dengan HTML, CSS dan JavaScript biasa (tiada React/Vue/Tailwind, tiada bu
 - Laporan bulanan: untung rugi, prestasi vendor, prestasi produk, pergerakan stok, bayaran, tertunggak — eksport CSV dan Cetak/PDF
 - Tetapan: profil, langganan, tukar kata laluan, eksport data
 
-**Langganan (RM20/bulan)**
+**Naik taraf ke Pro (RM20/bulan)**
 - Peniaga bayar melalui link TNG eWallet atau DuitNow QR, tulis kod rujukan (cth. `MV-KMA123`) dalam nota, kemudian hantar no. rujukan transaksi dalam app
 - Admin semak dalam app TNG/bank dan tekan **Sahkan & lanjut** → +30 hari
 
 **Admin**
-- MRR, bisnes aktif, tamat dalam 7 hari, belum bayar
+- MRR, Pro berbayar, dalam percubaan, pelan Percuma, kadar naik taraf
 - Senarai pelanggan, sahkan/tolak bayaran, lanjut 30 hari, kunci/buka akaun, peringatan WhatsApp
 - Admin **tidak boleh** baca data jualan/vendor pelanggan (dikuatkuasa oleh Firestore Rules)
 

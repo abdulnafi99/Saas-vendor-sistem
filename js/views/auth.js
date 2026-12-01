@@ -95,13 +95,13 @@ const bizFields = (email = "") => `
   ${email ? "" : field("email", "Emel", "email", 'autocomplete="email" required placeholder="nama@bisnes.com"')}`;
 
 export async function register(root) {
-  root.innerHTML = frame("Daftar bisnes anda", "RM20 sebulan · ruang data peribadi untuk bisnes anda", `
+  root.innerHTML = frame("Daftar bisnes anda", "Percuma untuk mula · 14 hari Pro percuma · Pro RM20 sebulan", `
     <h2 class="card-title">Cipta akaun</h2>
     <form id="f" class="stack" novalidate>
       ${bizFields()}
       ${field("password", "Kata laluan", "password", 'autocomplete="new-password" required minlength="6" placeholder="Minimum 6 aksara"')}
       <label class="check"><input type="checkbox" name="agree" required> <span>Saya setuju dengan Terma Perkhidmatan dan Polisi Privasi</span></label>
-      <button class="btn btn-primary btn-block" type="submit">Daftar &amp; teruskan ke bayaran</button>
+      <button class="btn btn-primary btn-block" type="submit">Daftar percuma</button>
     </form>
     <div class="divider"><span>atau</span></div>
     ${googleBtn}`, `Sudah ada akaun? <a href="#/login" class="link">Log masuk</a>`);
@@ -120,8 +120,8 @@ export async function register(root) {
       state.user = cred.user;
       state.biz = await createBusiness(d);
       state.holdAuth = false;
-      toast("Akaun berjaya dicipta.");
-      go("#/subscribe");
+      toast("Akaun dicipta. Anda dapat 14 hari Pro percuma!");
+      go("#/dashboard");
     } catch (err) {
       state.holdAuth = false;
       toast(authError(err), "bad");
@@ -174,7 +174,8 @@ export async function onboard(root) {
     try {
       state.biz = await createBusiness({ ...d, email });
       await refreshBusiness();
-      go("#/subscribe");
+      toast("Selamat datang! 14 hari Pro percuma bermula sekarang.");
+      go("#/dashboard");
     } catch (err) {
       toast(authError(err), "bad");
       busy(btn, false);

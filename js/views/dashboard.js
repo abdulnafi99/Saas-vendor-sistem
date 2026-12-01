@@ -1,12 +1,14 @@
-import { state, shell, esc, rm, int, pct, icon, fmtDate, toDate, monthRange, thisMonth, loading, num, initials } from "../ui.js";
-import { getVendors, getDeliveriesBetween, outstanding } from "../data.js";
+import { state, shell, esc, rm, int, pct, icon, fmtDate, toDate, monthRange, thisMonth, loading, num, initials, isPro, proLock, upgradeModal } from "../ui.js";
+import { getVendors, getDeliveriesBetween, getOpenDeliveries, outstanding } from "../data.js";
 
 let filter = { month: thisMonth(), vendor: "" };
 
 export default async function dashboard(root) {
   root.innerHTML = shell({ title: state.biz?.name || "Dashboard", sub: "Dashboard", tab: "dashboard", body: loading() });
+  const pro = isPro();
+  if (!pro) filter.month = thisMonth(); // free plan: current month only
   const { start, end, label } = monthRange(filter.month);
-  const [vendors, deliveriesAll] = await Promise.all([getVendors(), getDeliveriesBetween(start, end)]);
+  const [vendors, deliveriesAll, openAll] = await Promise.all([getVendors(), getDeliveriesBetween(start, end), pro ? getOpenDeliveries() : Promise.resolve([])]);
   const deliveries = filter.vendor ? deliveriesAll.filter((d) => d.vendorId === filter.vendor) : deliveriesAll;
   const vSel = filter.vendor ? vendors.filter((v) => v.id === filter.vendor) : vendors;
 
@@ -50,7 +52,7 @@ export default async function dashboard(root) {
   const body = `
     <div class="filters">
       <label class="sr" for="f-month">Bulan</label>
-      <input type="month" id="f-month" class="chip-input" value="${esc(filter.month)}">
+      <input type="month" id="f-month" class="chip-input" value="${esc(filter.month)}" ${pro ? "" : 'disabled title="Bulan lepas ialah ciri Pro"'}>
       <label class="sr" for="f-vendor">Vendor</label>
       <select id="f-vendor" class="chip-input"><option value="">Semua vendor</option>${vendorOpts}</select>
     </div>
@@ -79,6 +81,8 @@ export default async function dashboard(root) {
       <div class="bars" role="img" aria-label="Carta jualan harian bagi ${esc(label)}">${bars}</div>
       <div class="row between muted tiny"><span>1</span><span>${daysInMonth}</span></div>
     </section>
+
+    ${remindersBlock(pro, openAll, vendors)}
 
     <section class="stack-sm">
       <div class="row between"><h2 class="h2">Prestasi vendor</h2><a href="#/vendors" class="link">Lihat semua</a></div>
@@ -110,6 +114,29 @@ export default async function dashboard(root) {
     </section>`;
 
   root.innerHTML = shell({ title: state.biz?.name || "Dashboard", sub: "Dashboard", tab: "dashboard", body });
+  root.querySelector("#pro-teaser")?.addEventListener("click", () => upgradeModal("Senarai peringatan kutipan dan tunggakan"));
   root.querySelector("#f-month").addEventListener("change", (e) => { if (e.target.value) { filter.month = e.target.value; dashboard(root); } });
   root.querySelector("#f-vendor").addEventListener("change", (e) => { filter.vendor = e.target.value; dashboard(root); });
+}
+
+// Pro: what needs attention today — overdue pick-ups and the biggest debts
+function remindersBlock(pro, open, vendors) {
+  if (!pro) {
+    return `<button type="button" class="card teaser" id="pro-teaser">
+      <span class="row between"><b>Perlu tindakan hari ini</b>${proLock()}</span>
+      <span class="muted small">Senarai hantaran yang sudah lewat dikutip dan vendor paling banyak tertunggak.</span>
+    </button>`;
+  }
+  const now = new Date();
+  const late = open.filter((d) => d.expectedAt && toDate(d.expectedAt) <= now).slice(0, 5);
+  const owing = vendors.filter((v) => outstanding(v) > 0).sort((a, b) => outstanding(b) - outstanding(a)).slice(0, 3);
+  if (!late.length && !owing.length) return "";
+  return `
+    <section class="stack-sm">
+      <h2 class="h2">Perlu tindakan hari ini</h2>
+      <div class="card list">
+        ${late.map((d) => `<a class="list-row" href="#/settle/${esc(d.id)}">${icon("clock", 20, "#6B4E0E")}<span class="grow"><b>Kutip baki: ${esc(d.vendorName)}</b><span class="muted small block">${esc(d.code)} · jangka kutip ${fmtDate(d.expectedAt)}</span></span><span class="tag tag-warn">Kutip</span></a>`).join("")}
+        ${owing.map((v) => `<a class="list-row" href="#/payment/${esc(v.id)}">${icon("card", 20, "#8A2F1E")}<span class="grow"><b>Tuntut bayaran: ${esc(v.name)}</b><span class="muted small block">Tertunggak ${rm(outstanding(v))}</span></span><span class="tag tag-bad">${rm(outstanding(v))}</span></a>`).join("")}
+      </div>
+    </section>`;
 }

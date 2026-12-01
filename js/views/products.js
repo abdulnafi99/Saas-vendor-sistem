@@ -1,4 +1,4 @@
-import { shell, esc, rm, icon, loading, num, modal, toast, formData, busy, authError, empty, confirmBox } from "../ui.js";
+import { shell, esc, rm, icon, loading, num, modal, toast, formData, busy, authError, empty, confirmBox, checkLimit } from "../ui.js";
 import { getProducts, saveProduct, setProductAvailable, deleteProduct } from "../data.js";
 
 function form(p = {}) {
@@ -63,7 +63,7 @@ export default async function products(root) {
       </div>
     </article>`).join("") : empty("Belum ada produk. Tambah produk pertama anda — cth. Donut, kos RM2.00, harga vendor RM3.00.");
 
-  root.querySelector("#add").addEventListener("click", () => openForm(null, reload));
+  root.querySelector("#add").addEventListener("click", () => { if (checkLimit("products")) openForm(null, reload); });
   root.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => openForm(items.find((p) => p.id === b.dataset.edit), reload)));
   root.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", async () => {
     const p = items.find((x) => x.id === b.dataset.toggle);
