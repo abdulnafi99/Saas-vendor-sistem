@@ -1,0 +1,246 @@
+// Small UI helpers shared by every screen.
+
+export const state = { user: null, biz: null, isAdmin: false, holdAuth: false };
+
+export function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+export const num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const rm = (v) => "RM" + num(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const int = (v) => Math.round(num(v)).toLocaleString("en-MY");
+export const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+
+export function toDate(v) {
+  if (!v) return null;
+  if (v.toDate) return v.toDate();
+  if (v instanceof Date) return v;
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
+
+const BULAN = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogos", "Sep", "Okt", "Nov", "Dis"];
+export const BULAN_PENUH = ["Januari", "Februari", "Mac", "April", "Mei", "Jun", "Julai", "Ogos", "September", "Oktober", "November", "Disember"];
+
+export function fmtDate(v, withTime = false) {
+  const d = toDate(v);
+  if (!d) return "—";
+  let s = `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
+  if (withTime) s += `, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return s;
+}
+
+// yyyy-mm-dd for <input type="date">, in local time
+export function dateInput(d = new Date()) {
+  const z = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+export function dateTimeInput(d = new Date()) {
+  const z = (n) => String(n).padStart(2, "0");
+  return `${dateInput(d)}T${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+
+export function monthRange(ym) {
+  // ym = "2026-12"
+  const [y, m] = ym.split("-").map(Number);
+  return { start: new Date(y, m - 1, 1), end: new Date(y, m, 1), label: `${BULAN_PENUH[m - 1]} ${y}` };
+}
+export const thisMonth = () => dateInput().slice(0, 7);
+
+export function initials(name) {
+  return String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+}
+
+// ---------- icons (inline SVG paths) ----------
+const P = {
+  home: "M3 12l9-8 9 8M5 10v10h14V10",
+  store: "M3 9l1.5-5h15L21 9M5 12v8h14v-8M3 9h18",
+  box: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  doc: "M7 3h8l4 4v14H7zM10 12h6M10 16h6",
+  plus: "M12 5v14M5 12h14",
+  back: "M15 6l-6 6 6 6",
+  chev: "M9 6l6 6-6 6",
+  user: "M16 20v-2a4 4 0 0 0-8 0v2M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
+  card: "M2 6h20v13H2zM2 10h20M6 15h4",
+  cog: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M4 12h2M18 12h2M12 4v2M12 18v2",
+  logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  wa: "M4 20l1.5-4A8 8 0 1 1 9 19z",
+  print: "M6 9V3h12v6M6 18H3v-7h18v7h-3M7 14h10v7H7z",
+  edit: "M4 20h4L19 9l-4-4L4 16z",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  download: "M12 3v12M7 10l5 5 5-5M5 21h14",
+  check: "M5 12l5 5 9-10",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2",
+  ext: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4",
+  lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
+  calendar: "M4 5h16v15H4zM4 9h16M8 3v4M16 3v4",
+  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6"
+};
+export function icon(name, size = 20, color = "currentColor", stroke = 2) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name] || ""}"/></svg>`;
+}
+
+export const LOGO = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F3D2B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0"/><path d="M5 12v8h14v-8"/><path d="M10 20v-5h4v5"/></svg>`;
+
+// ---------- toast ----------
+export function toast(msg, kind = "ok") {
+  const el = document.createElement("div");
+  el.className = `toast toast-${kind}`;
+  el.setAttribute("role", "status");
+  el.textContent = msg;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("show"));
+  setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 300); }, 3200);
+}
+
+// ---------- modal / confirm (no browser alert dialogs) ----------
+export function modal(html, { onMount, onClose } = {}) {
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(wrap);
+  const close = () => { if (!wrap.isConnected) return; wrap.remove(); document.removeEventListener("keydown", onKey); if (onClose) onClose(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.closest("[data-close]")) close(); });
+  const first = wrap.querySelector("input, select, textarea, button:not([data-close])");
+  if (first) setTimeout(() => first.focus(), 30);
+  if (onMount) onMount(wrap.querySelector(".modal"), close);
+  return close;
+}
+
+export function confirmBox(message, { okLabel = "Ya", danger = false } = {}) {
+  return new Promise((resolve) => {
+    modal(`
+      <p class="modal-text">${esc(message)}</p>
+      <div class="row gap">
+        <button type="button" class="btn btn-ghost grow" data-close>Batal</button>
+        <button type="button" class="btn ${danger ? "btn-danger" : "btn-primary"} grow" id="cb-ok">${esc(okLabel)}</button>
+      </div>`, {
+      onMount: (m, close) => m.querySelector("#cb-ok").addEventListener("click", () => { resolve(true); close(); }),
+      onClose: () => resolve(false)
+    });
+  });
+}
+
+// ---------- layout ----------
+const TABS = [
+  { href: "#/dashboard", label: "Dashboard", icon: "home", key: "dashboard" },
+  { href: "#/vendors", label: "Vendor", icon: "store", key: "vendors" },
+  { href: "#/products", label: "Produk", icon: "box", key: "products" },
+  { href: "#/deliver", label: "Stok", icon: "chart", key: "stock" },
+  { href: "#/reports", label: "Laporan", icon: "doc", key: "reports" }
+];
+
+export function shell({ title, tab = "", back = "", action = "", body = "", sub = "" }) {
+  const biz = state.biz || {};
+  const nav = TABS.map((t) => `
+    <a href="${t.href}" class="nav-item ${t.key === tab ? "active" : ""}" ${t.key === tab ? 'aria-current="page"' : ""}>
+      <span class="nav-ico">${icon(t.icon, 20)}</span><span>${t.label}</span>
+    </a>`).join("");
+  return `
+  <div class="app">
+    <aside class="side">
+      <div class="brand"><span class="brand-mark">${LOGO}</span><span class="brand-name">MY VENDOR</span></div>
+      <nav class="side-nav" aria-label="Menu utama">${nav}
+        <a href="#/settings" class="nav-item ${tab === "settings" ? "active" : ""}"><span class="nav-ico">${icon("cog", 20)}</span><span>Tetapan</span></a>
+      </nav>
+      <a href="#/settings" class="side-biz"><span class="avatar">${esc(initials(biz.name))}</span><span>${esc(biz.name || "")}</span></a>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        ${back ? `<a href="${back}" class="icon-btn" aria-label="Kembali">${icon("back", 20, "#F6F4EE", 2.2)}</a>` : ""}
+        <div class="topbar-title"><h1>${esc(title)}</h1>${sub ? `<span class="topbar-sub">${esc(sub)}</span>` : ""}</div>
+        ${action}
+        ${!back ? `<a href="#/settings" class="avatar avatar-top" aria-label="Tetapan akaun">${esc(initials(biz.name))}</a>` : ""}
+      </header>
+      ${subBanner()}
+      <main class="content">${body}</main>
+    </div>
+    <nav class="bottom-nav" aria-label="Navigasi utama">${nav}</nav>
+  </div>`;
+}
+
+function subBanner() {
+  const b = state.biz;
+  if (!b) return "";
+  const until = toDate(b.activeUntil);
+  if (b.status === "locked") return `<div class="banner banner-bad">Akaun anda dikunci. Hubungi admin.</div>`;
+  if (!until || until < new Date()) {
+    return `<a href="#/subscribe" class="banner banner-warn">${icon("lock", 16)} Langganan belum aktif — tekan untuk bayar RM20 dan mula guna.</a>`;
+  }
+  const days = Math.ceil((until - new Date()) / 86400000);
+  if (days <= 5) return `<a href="#/subscribe" class="banner banner-warn">Langganan tamat dalam ${days} hari (${fmtDate(until)}). Tekan untuk bayar.</a>`;
+  return "";
+}
+
+export function isActive(biz = state.biz) {
+  if (!biz || biz.status === "locked") return false;
+  const until = toDate(biz.activeUntil);
+  return !!until && until > new Date();
+}
+
+export function empty(msg, cta = "") {
+  return `<div class="empty"><p>${esc(msg)}</p>${cta}</div>`;
+}
+
+export function loading() {
+  return `<div class="loading" role="status"><span class="spinner"></span>Memuatkan…</div>`;
+}
+
+// ---------- CSV ----------
+export function downloadCSV(filename, rows) {
+  const csv = rows.map((r) => r.map((c) => {
+    const s = String(c ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }).join(",")).join("\n");
+  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+// WhatsApp link with Malaysian number normalisation (012-345 6789 -> 60123456789)
+export function waLink(phone, text) {
+  let p = String(phone || "").replace(/\D/g, "");
+  if (p.startsWith("0")) p = "6" + p;
+  return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
+}
+
+export function formData(form) {
+  return Object.fromEntries(new FormData(form).entries());
+}
+
+export function busy(btn, on, label) {
+  if (!btn) return;
+  if (on) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.innerHTML = label || "Sila tunggu…"; }
+  else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; }
+}
+
+export function authError(e) {
+  const c = e?.code || "";
+  const map = {
+    "auth/invalid-credential": "Emel atau kata laluan salah.",
+    "auth/wrong-password": "Emel atau kata laluan salah.",
+    "auth/user-not-found": "Akaun tidak dijumpai.",
+    "auth/email-already-in-use": "Emel ini sudah didaftarkan. Sila log masuk.",
+    "auth/weak-password": "Kata laluan terlalu lemah (minimum 6 aksara).",
+    "auth/invalid-email": "Format emel tidak sah.",
+    "auth/too-many-requests": "Terlalu banyak cubaan. Cuba lagi sebentar.",
+    "auth/popup-closed-by-user": "Log masuk Google dibatalkan.",
+    "auth/network-request-failed": "Tiada sambungan internet.",
+    "auth/requires-recent-login": "Sila log keluar dan log masuk semula dahulu.",
+    "permission-denied": "Tiada kebenaran. Pastikan langganan anda aktif."
+  };
+  return map[c] || e?.message || "Ralat tidak diketahui.";
+}
