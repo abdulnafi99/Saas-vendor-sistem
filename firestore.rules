@@ -1,0 +1,73 @@
+rules_version = '2';
+
+// MY VENDOR — multi-tenant rules.
+// - Each business lives at businesses/{ownerUid}; only that owner can read/write its data.
+// - The owner can only add/change data while the subscription is active and not locked.
+// - The owner can never set their own subscription fields (activeUntil, status, plan, lastPaidAt).
+// - Admins (a doc at admins/{uid}, created by hand in the console) manage subscriptions
+//   but cannot read a business's vendors, products, deliveries or payments.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isOwner(bizId) { return signedIn() && request.auth.uid == bizId; }
+    function biz(bizId) { return get(/databases/$(database)/documents/businesses/$(bizId)).data; }
+    function isActive(bizId) {
+      let b = biz(bizId);
+      return b.get('status', 'pending') != 'locked'
+        && b.get('activeUntil', null) != null
+        && b.activeUntil > request.time;
+    }
+
+    // Admin registry: readable by the admin themself, never writable from the app
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /businesses/{bizId} {
+      allow read: if isOwner(bizId) || isAdmin();
+
+      // Sign-up: owner creates their own profile, starting unpaid
+      allow create: if isOwner(bizId)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.activeUntil == null
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
+        && !('lastPaidAt' in request.resource.data);
+
+      // Owner may edit profile + usage counters, but never subscription fields
+      allow update: if (isOwner(bizId)
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['activeUntil', 'status', 'plan', 'lastPaidAt', 'refCode', 'createdAt']))
+        || isAdmin();
+
+      allow delete: if false;
+
+      // Business data: owner only; writes need an active subscription
+      match /{sub}/{docId} {
+        allow read: if isOwner(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta'];
+        allow write: if isOwner(bizId) && isActive(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta'];
+      }
+    }
+
+    // Subscription payment claims (TNG / DuitNow), reviewed by an admin
+    match /subPayments/{id} {
+      allow read: if (signedIn() && resource.data.bizId == request.auth.uid) || isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.bizId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.amount == 20
+        && request.resource.data.ref is string
+        && request.resource.data.ref.size() >= 4 && request.resource.data.ref.size() <= 60
+        && exists(/databases/$(database)/documents/businesses/$(request.auth.uid));
+      allow update, delete: if isAdmin();
+    }
+
+    // Everything else is closed
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

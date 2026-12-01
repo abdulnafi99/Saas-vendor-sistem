@@ -1,0 +1,116 @@
+// App entry: auth state, route guard and a tiny hash router.
+import { auth, db, onAuthStateChanged, doc, getDoc } from "./firebase.js";
+import { state, isActive, loading, esc } from "./ui.js";
+import { loadBusiness } from "./data.js";
+
+const root = document.getElementById("app");
+
+const PUBLIC = ["login", "register", "forgot"];
+// Screens an expired / unpaid business may still open
+const UNPAID_OK = ["subscribe", "settings"];
+
+const routes = {
+  login: () => import("./views/auth.js").then((m) => m.login),
+  register: () => import("./views/auth.js").then((m) => m.register),
+  forgot: () => import("./views/auth.js").then((m) => m.forgot),
+  onboard: () => import("./views/auth.js").then((m) => m.onboard),
+  dashboard: () => import("./views/dashboard.js").then((m) => m.default),
+  vendors: () => import("./views/vendors.js").then((m) => m.list),
+  vendor: () => import("./views/vendors.js").then((m) => m.detail),
+  products: () => import("./views/products.js").then((m) => m.default),
+  deliver: () => import("./views/stock.js").then((m) => m.deliver),
+  settle: () => import("./views/stock.js").then((m) => m.settle),
+  receipt: () => import("./views/stock.js").then((m) => m.receipt),
+  payment: () => import("./views/payments.js").then((m) => m.default),
+  reports: () => import("./views/reports.js").then((m) => m.default),
+  settings: () => import("./views/settings.js").then((m) => m.settings),
+  subscribe: () => import("./views/settings.js").then((m) => m.subscribe),
+  admin: () => import("./views/admin.js").then((m) => m.list),
+  "admin-biz": () => import("./views/admin.js").then((m) => m.detail)
+};
+
+function parse() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  let name = parts[0] || "";
+  let params = parts.slice(1);
+  if (name === "admin" && parts[1] === "biz") { name = "admin-biz"; params = parts.slice(2); }
+  return { name, params };
+}
+
+let authReady = false;
+let renderSeq = 0;
+
+export function go(hash) {
+  if (location.hash === hash) render();
+  else location.hash = hash;
+}
+
+export async function refreshBusiness() {
+  if (state.user) state.biz = await loadBusiness(state.user.uid);
+  return state.biz;
+}
+
+async function render() {
+  if (!authReady) return;
+  const seq = ++renderSeq;
+  let { name, params } = parse();
+  const signedIn = !!state.user;
+
+  if (!signedIn && !PUBLIC.includes(name)) return go("#/login");
+  if (signedIn) {
+    if (PUBLIC.includes(name) || !name) {
+      return go(state.isAdmin && !state.biz ? "#/admin" : state.biz ? "#/dashboard" : "#/onboard");
+    }
+    if (name.startsWith("admin") && !state.isAdmin) return go("#/dashboard");
+    if (!name.startsWith("admin") && name !== "onboard" && !state.biz) {
+      return go(state.isAdmin ? "#/admin" : "#/onboard");
+    }
+    if (name === "onboard" && state.biz) return go("#/dashboard");
+    if (state.biz && !name.startsWith("admin") && name !== "onboard" && !isActive() && !UNPAID_OK.includes(name)) {
+      return go("#/subscribe");
+    }
+  }
+
+  const loader = routes[name];
+  if (!loader) return go(signedIn ? "#/dashboard" : "#/login");
+  try {
+    const view = await loader();
+    if (seq !== renderSeq) return;
+    await view(root, params);
+    window.scrollTo(0, 0);
+  } catch (e) {
+    console.error(e);
+    if (seq !== renderSeq) return;
+    const denied = e?.code === "permission-denied";
+    root.innerHTML = `<div class="fatal"><h2>Ada masalah</h2><p>${esc(denied ? "Tiada kebenaran untuk data ini. Pastikan langganan aktif, atau log masuk semula." : (e?.message || "Ralat tidak diketahui."))}</p><a class="btn btn-primary" href="#/dashboard">Kembali</a></div>`;
+  }
+}
+
+window.addEventListener("hashchange", render);
+
+root.innerHTML = loading();
+
+onAuthStateChanged(auth, async (user) => {
+  if (state.holdAuth) { state.user = user; return; }
+  state.user = user;
+  state.biz = null;
+  state.isAdmin = false;
+  if (user) {
+    try {
+      const [biz, adminSnap] = await Promise.all([
+        loadBusiness(user.uid),
+        getDoc(doc(db, "admins", user.uid)).catch(() => null)
+      ]);
+      state.biz = biz;
+      state.isAdmin = !!(adminSnap && adminSnap.exists());
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  authReady = true;
+  render();
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
