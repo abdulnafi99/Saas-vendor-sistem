@@ -55,7 +55,8 @@ js/app.js             router + kawalan akses (log masuk, langganan, admin)
 js/data.js            semua baca/tulis Firestore + formula untung
 js/ui.js              helper UI (format RM, modal, toast, CSV, WhatsApp)
 js/views/*.js         skrin: auth, dashboard, vendors, products, stock, payments, reports, settings, admin
-firestore.rules       peraturan keselamatan multi-tenant
+firestore.rules       peraturan keselamatan multi-tenant (Firestore)
+database.rules.json   Realtime Database ditutup (tidak digunakan)
 sw.js, manifest       PWA (boleh "Add to Home Screen")
 img/duitnow-qr.png    QR bayaran langganan
 ```
@@ -78,7 +79,8 @@ admins/{uid}                    senarai admin (cipta manual di console)
 1. **Firebase Console → Authentication → Sign-in method**: hidupkan **Email/Password**.
 2. **Firestore Database**: cipta database (mod production, lokasi `asia-southeast1`).
 3. **Pasang Rules**: Firestore → Rules → salin kandungan `firestore.rules` → Publish.
-   (Atau dengan CLI: `npm i -g firebase-tools && firebase deploy --only firestore:rules`)
+   Realtime Database tidak digunakan; kalau ia wujud dalam projek, tampal `database.rules.json` (tutup semua akses) → Publish.
+   (Atau dengan CLI: `npm i -g firebase-tools && firebase deploy --only firestore:rules,database`)
 4. **Jadikan diri anda admin**: daftar akaun dalam app dahulu, salin UID anda dari Authentication → Users, kemudian di Firestore cipta dokumen `admins/{UID anda}` (boleh kosong, cth. field `name: "Admin"`).
 5. **Authentication → Settings → Authorized domains**: tambah domain Vercel anda (cth. `saas-vendor-sistem.vercel.app`).
 6. **Vercel**: Import repo ini → Framework preset **Other** → tiada build command → Deploy.
