@@ -20,12 +20,12 @@ SaaS konsainan untuk pembekal makanan (kuih, bakeri, frozen food, kafe) yang han
 - Had vendor dan hantaran bulanan dikuatkuasa dalam `firestore.rules` melalui kiraan `stats` yang hanya boleh naik. Had produk dikuatkuasa dalam app sahaja.
 - Akaun yang dikunci admin tidak boleh menulis apa-apa data.
 
-Dibina dengan HTML, CSS dan JavaScript biasa (tiada React/Vue/Tailwind, tiada build step), Firebase Authentication + Cloud Firestore, dan dihoskan di Vercel sebagai PWA.
+Dibina dengan HTML, CSS dan JavaScript biasa (tiada React/Vue/Tailwind, tiada build step), Firebase Authentication (emel + kata laluan) + Cloud Firestore, dan dihoskan di Vercel sebagai PWA.
 
 ## Fungsi
 
 **Peniaga**
-- Daftar / log masuk (emel atau Google), lupa kata laluan
+- Daftar / log masuk dengan emel dan kata laluan, lupa kata laluan
 - Dashboard: kadar laku, dihantar, terjual, dipulangkan, masih di kedai, jualan, untung bersih, tertunggak, carta jualan harian, ranking vendor, hantaran terkini — tapis ikut bulan dan vendor
 - Vendor: tambah, edit, nyahaktif; profil vendor dengan sejarah hantaran, bayaran dan pulangan; penyata WhatsApp
 - Produk: kos, harga vendor, harga runcit cadangan, untung seunit, status tersedia/habis
@@ -75,7 +75,7 @@ admins/{uid}                    senarai admin (cipta manual di console)
 
 ## Setup (sekali sahaja)
 
-1. **Firebase Console → Authentication → Sign-in method**: hidupkan **Email/Password** dan (pilihan) **Google**.
+1. **Firebase Console → Authentication → Sign-in method**: hidupkan **Email/Password**.
 2. **Firestore Database**: cipta database (mod production, lokasi `asia-southeast1`).
 3. **Pasang Rules**: Firestore → Rules → salin kandungan `firestore.rules` → Publish.
    (Atau dengan CLI: `npm i -g firebase-tools && firebase deploy --only firestore:rules`)

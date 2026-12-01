@@ -1,7 +1,4 @@
-import {
-  auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
-  GoogleAuthProvider, signInWithPopup
-} from "../firebase.js";
+import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from "../firebase.js";
 import { state, esc, icon, LOGO, toast, formData, busy, authError } from "../ui.js";
 import { createBusiness } from "../data.js";
 import { go, refreshBusiness } from "../app.js";
@@ -35,19 +32,6 @@ const field = (id, label, type, extra = "") => `
     <input id="${id}" name="${id}" type="${type}" ${extra}>
   </div>`;
 
-const googleBtn = `<button type="button" class="btn btn-ghost btn-block" id="g-btn"><span class="g-mark" aria-hidden="true">G</span> Teruskan dengan Google</button>`;
-
-async function google(btn) {
-  busy(btn, true);
-  try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
-    // onAuthStateChanged routes to #/onboard if the business profile is missing
-  } catch (e) {
-    toast(authError(e), "bad");
-    busy(btn, false);
-  }
-}
-
 export async function login(root) {
   root.innerHTML = frame("Selamat kembali", "Track Your Stock. Monitor Your Sales. Know Your Profit.", `
     <h2 class="card-title">Log masuk akaun bisnes</h2>
@@ -62,9 +46,7 @@ export async function login(root) {
       </div>
       <div class="row between"><span></span><a href="#/forgot" class="link">Lupa kata laluan?</a></div>
       <button class="btn btn-primary btn-block" type="submit">Log Masuk</button>
-    </form>
-    <div class="divider"><span>atau</span></div>
-    ${googleBtn}`, `Belum ada akaun? <a href="#/register" class="link">Daftar sekarang</a>`);
+    </form>`, `Belum ada akaun? <a href="#/register" class="link">Daftar sekarang</a>`);
 
   const pw = root.querySelector("#password");
   root.querySelector(".pw-toggle").addEventListener("click", (e) => {
@@ -72,7 +54,6 @@ export async function login(root) {
     pw.type = show ? "text" : "password";
     e.currentTarget.setAttribute("aria-label", show ? "Sembunyi kata laluan" : "Tunjuk kata laluan");
   });
-  root.querySelector("#g-btn").addEventListener("click", (e) => google(e.currentTarget));
   root.querySelector("#f").addEventListener("submit", async (e) => {
     e.preventDefault();
     const { email, password } = formData(e.target);
@@ -102,11 +83,8 @@ export async function register(root) {
       ${field("password", "Kata laluan", "password", 'autocomplete="new-password" required minlength="6" placeholder="Minimum 6 aksara"')}
       <label class="check"><input type="checkbox" name="agree" required> <span>Saya setuju dengan Terma Perkhidmatan dan Polisi Privasi</span></label>
       <button class="btn btn-primary btn-block" type="submit">Daftar percuma</button>
-    </form>
-    <div class="divider"><span>atau</span></div>
-    ${googleBtn}`, `Sudah ada akaun? <a href="#/login" class="link">Log masuk</a>`);
+    </form>`, `Sudah ada akaun? <a href="#/login" class="link">Log masuk</a>`);
 
-  root.querySelector("#g-btn").addEventListener("click", (e) => google(e.currentTarget));
   root.querySelector("#f").addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(e.target);
@@ -154,7 +132,7 @@ export async function forgot(root) {
   });
 }
 
-// Signed in (e.g. via Google) but no business profile yet
+// Signed in but no business profile yet (e.g. sign-up was interrupted)
 export async function onboard(root) {
   const email = state.user?.email || "";
   root.innerHTML = frame("Lengkapkan profil bisnes", "Satu langkah lagi sebelum mula.", `

@@ -313,7 +313,6 @@ export function authError(e) {
     "auth/weak-password": "Kata laluan terlalu lemah (minimum 6 aksara).",
     "auth/invalid-email": "Format emel tidak sah.",
     "auth/too-many-requests": "Terlalu banyak cubaan. Cuba lagi sebentar.",
-    "auth/popup-closed-by-user": "Log masuk Google dibatalkan.",
     "auth/network-request-failed": "Tiada sambungan internet.",
     "auth/requires-recent-login": "Sila log keluar dan log masuk semula dahulu.",
     "permission-denied": "Tiada kebenaran. Pastikan langganan anda aktif."
