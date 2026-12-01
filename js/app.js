@@ -5,9 +5,10 @@ import { loadBusiness } from "./data.js";
 
 const root = document.getElementById("app");
 
-const PUBLIC = ["login", "register", "forgot"];
+const PUBLIC = ["home", "login", "register", "forgot"];
 
 const routes = {
+  home: () => import("./views/landing.js").then((m) => m.landing),
   login: () => import("./views/auth.js").then((m) => m.login),
   register: () => import("./views/auth.js").then((m) => m.register),
   forgot: () => import("./views/auth.js").then((m) => m.forgot),
@@ -59,6 +60,7 @@ async function render() {
   const seq = ++renderSeq;
   let { name, params } = parse();
   const signedIn = !!state.user;
+  if (!signedIn && !name) name = "home"; // visitors land on the landing page
 
   if (!signedIn && !PUBLIC.includes(name)) return go(name.startsWith("admin") ? "#/login/admin" : "#/login");
   if (signedIn) {
