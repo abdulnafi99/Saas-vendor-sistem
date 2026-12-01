@@ -8,7 +8,7 @@ function frame(title, sub, form, foot) {
   <div class="auth">
     <div class="auth-hero">
       <span class="blob blob-a" aria-hidden="true"></span><span class="blob blob-b" aria-hidden="true"></span>
-      <div class="brand"><span class="brand-mark">${LOGO}</span><span class="brand-name">MY VENDOR</span></div>
+      <a href="#/" class="brand" aria-label="MY VENDOR, laman utama"><span class="brand-mark">${LOGO}</span><span class="brand-name">MY VENDOR</span></a>
       <div class="auth-copy">
         <h1>${esc(title)}</h1>
         <p>${esc(sub)}</p>

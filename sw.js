@@ -1,10 +1,10 @@
 // MY VENDOR service worker: keeps the app shell available offline.
 // Data always comes live from Firestore (other origins are never cached here).
-const CACHE = "myvendor-v5";
+const CACHE = "myvendor-v6";
 const SHELL = [
   "/", "/index.html", "/css/style.css", "/manifest.webmanifest",
   "/js/app.js", "/js/ui.js", "/js/data.js", "/js/firebase.js",
-  "/js/views/auth.js", "/js/views/dashboard.js", "/js/views/vendors.js", "/js/views/products.js",
+  "/js/views/landing.js", "/js/views/auth.js", "/js/views/dashboard.js", "/js/views/vendors.js", "/js/views/products.js",
   "/js/views/stock.js", "/js/views/payments.js", "/js/views/reports.js", "/js/views/settings.js", "/js/views/admin.js",
   "/icons/icon-192.png", "/icons/icon-512.png", "/img/duitnow-qr.png"
 ];
