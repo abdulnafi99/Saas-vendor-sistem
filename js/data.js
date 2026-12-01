@@ -3,7 +3,7 @@ import {
   db, bizDoc, bizCol, bizSub, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, doc, collection,
   query, where, orderBy, limit, serverTimestamp, Timestamp, increment, runTransaction, writeBatch
 } from "./firebase.js";
-import { state, num } from "./ui.js";
+import { state, num, monthKey } from "./ui.js";
 
 const uid = () => state.user.uid;
 const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -20,7 +20,7 @@ export async function createBusiness({ name, ownerName, phone, email }) {
   const data = {
     name: name.trim(), ownerName: ownerName.trim(), phone: phone.trim(), email: email.trim().toLowerCase(),
     refCode: code, plan: "monthly", status: "pending", activeUntil: null,
-    stats: { vendors: 0, products: 0, deliveries: 0 },
+    stats: { vendors: 0, products: 0, deliveries: 0, month: monthKey(), monthDeliveries: 0 },
     createdAt: serverTimestamp()
   };
   await setDoc(bizDoc(uid()), data);
@@ -30,6 +30,13 @@ export async function createBusiness({ name, ownerName, phone, email }) {
 export async function updateBusinessProfile(patch) {
   await updateDoc(bizDoc(uid()), patch);
   Object.assign(state.biz, patch);
+}
+
+// Keep the in-memory business counters in step so limits and banners update at once
+function bumpLocal(field, by) {
+  if (!state.biz) return;
+  state.biz.stats = { ...(state.biz.stats || {}) };
+  state.biz.stats[field] = num(state.biz.stats[field]) + by;
 }
 
 // ---------- vendors ----------
@@ -43,8 +50,12 @@ export async function getVendor(id) {
 export async function saveVendor(id, v) {
   const data = { name: v.name.trim(), phone: (v.phone || "").trim(), address: (v.address || "").trim(), notes: (v.notes || "").trim() };
   if (id) return updateDoc(bizSub(uid(), "vendors", id), data);
-  await addDoc(bizCol(uid(), "vendors"), { ...data, active: true, totalDue: 0, totalPaid: 0, createdAt: serverTimestamp() });
-  await updateDoc(bizDoc(uid()), { "stats.vendors": increment(1) });
+  // Vendor + counter in one batch: firestore.rules checks the counter to enforce plan limits
+  const batch = writeBatch(db);
+  batch.set(doc(bizCol(uid(), "vendors")), { ...data, active: true, totalDue: 0, totalPaid: 0, createdAt: serverTimestamp() });
+  batch.update(bizDoc(uid()), { "stats.vendors": increment(1) });
+  await batch.commit();
+  bumpLocal("vendors", 1);
 }
 export const setVendorActive = (id, active) => updateDoc(bizSub(uid(), "vendors", id), { active });
 
@@ -58,13 +69,19 @@ export async function saveProduct(id, p) {
     cost: num(p.cost), price: num(p.price), retail: num(p.retail)
   };
   if (id) return updateDoc(bizSub(uid(), "products", id), data);
-  await addDoc(bizCol(uid(), "products"), { ...data, available: true, createdAt: serverTimestamp() });
-  await updateDoc(bizDoc(uid()), { "stats.products": increment(1) });
+  const batch = writeBatch(db);
+  batch.set(doc(bizCol(uid(), "products")), { ...data, available: true, createdAt: serverTimestamp() });
+  batch.update(bizDoc(uid()), { "stats.products": increment(1) });
+  await batch.commit();
+  bumpLocal("products", 1);
 }
 export const setProductAvailable = (id, available) => updateDoc(bizSub(uid(), "products", id), { available });
 export async function deleteProduct(id) {
-  await deleteDoc(bizSub(uid(), "products", id));
-  await updateDoc(bizDoc(uid()), { "stats.products": increment(-1) });
+  const batch = writeBatch(db);
+  batch.delete(bizSub(uid(), "products", id));
+  batch.update(bizDoc(uid()), { "stats.products": increment(-1) });
+  await batch.commit();
+  bumpLocal("products", -1);
 }
 
 // ---------- deliveries ----------
@@ -81,7 +98,11 @@ export async function createDelivery({ vendor, items, deliveredAt, expectedAt, n
     expectedRevenue: clean.reduce((a, i) => a + i.qty * i.price, 0)
   };
   let code = "";
+  const key = monthKey();
   await runTransaction(db, async (tx) => {
+    const bizSnap = await tx.get(bizDoc(uid()));
+    const st = (bizSnap.exists() && bizSnap.data().stats) || {};
+    const monthCount = (num(st.month) === key ? num(st.monthDeliveries) : 0) + 1;
     const c = await tx.get(counterRef);
     const seq = (c.exists() ? num(c.data().delivery) : 1000) + 1;
     code = "MV-" + seq;
@@ -93,8 +114,13 @@ export async function createDelivery({ vendor, items, deliveredAt, expectedAt, n
       expectedAt: expectedAt ? Timestamp.fromDate(expectedAt) : null,
       status: "open", createdAt: serverTimestamp()
     });
-    tx.update(bizDoc(uid()), { "stats.deliveries": increment(1) });
+    // Monthly counter is checked by firestore.rules for the free-plan limit
+    tx.update(bizDoc(uid()), { "stats.deliveries": increment(1), "stats.month": key, "stats.monthDeliveries": monthCount });
+    state._monthCount = monthCount;
   });
+  if (state.biz) {
+    state.biz.stats = { ...(state.biz.stats || {}), month: key, monthDeliveries: state._monthCount, deliveries: num(state.biz.stats?.deliveries) + 1 };
+  }
   return { id: delRef.id, code, totals };
 }
 

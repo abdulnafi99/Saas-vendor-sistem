@@ -1,4 +1,4 @@
-import { shell, esc, rm, int, pct, icon, fmtDate, loading, num, initials, modal, toast, formData, busy, authError, waLink, empty, state, confirmBox } from "../ui.js";
+import { shell, esc, rm, int, pct, icon, fmtDate, loading, num, initials, modal, toast, formData, busy, authError, waLink, empty, state, confirmBox, checkLimit, requirePro, isPro, proLock, brandLine } from "../ui.js";
 import { getVendors, getVendor, saveVendor, setVendorActive, getVendorDeliveries, getVendorPayments, outstanding } from "../data.js";
 import { go } from "../app.js";
 
@@ -18,7 +18,7 @@ function vendorForm(v = {}) {
 }
 
 export function openVendorForm(v, onSaved) {
-  modal(vendorForm(v), {
+  modal(vendorForm(v || {}), {
     onMount: (m, close) => m.querySelector("#vf").addEventListener("submit", async (e) => {
       e.preventDefault();
       const d = formData(e.target);
@@ -49,6 +49,7 @@ export async function list(root) {
     root.querySelector(".content").innerHTML = `
       <label class="search"><span class="sr">Cari vendor</span>${icon("search", 18, "#6B726C")}<input id="q" type="search" placeholder="Cari nama kedai atau kawasan" value="${esc(search)}"></label>
       <div class="chips">${chip("all", `Semua (${vendors.length})`)}${chip("active", "Aktif")}${chip("owe", "Tertunggak")}</div>
+      ${vendors.some((v) => outstanding(v) > 0) ? `<button type="button" class="btn btn-ghost btn-block" id="bulk">${icon("wa", 18)} Hantar penyata ke semua vendor tertunggak ${isPro() ? "" : proLock()}</button>` : ""}
       ${rows.length ? rows.map((v) => {
         const owe = outstanding(v);
         return `
@@ -68,7 +69,25 @@ export async function list(root) {
   };
   root.innerHTML = shell({ title: "Vendor", tab: "vendors", action: addBtn, body: "" });
   draw();
-  root.querySelector("#add").addEventListener("click", () => openVendorForm(null, () => list(root)));
+  root.querySelector("#add").addEventListener("click", () => { if (checkLimit("vendors")) openVendorForm(null, () => list(root)); });
+  root.querySelector("#bulk")?.addEventListener("click", () => {
+    if (!requirePro("Penyata WhatsApp ke semua vendor")) return;
+    const owing = vendors.filter((v) => outstanding(v) > 0 && v.phone);
+    modal(`
+      <h2 class="card-title">Penyata WhatsApp</h2>
+      <p class="modal-text">${owing.length ? "Tekan setiap vendor untuk buka WhatsApp dengan penyata tunggakan yang sudah ditulis." : "Tiada vendor tertunggak yang ada no. telefon."}</p>
+      <div class="list card">${owing.map((v) => `
+        <a class="list-row" target="_blank" rel="noopener" data-sent href="${esc(waLink(v.phone, statementText(v)))}">
+          <span class="avatar avatar-sm">${esc(initials(v.name))}</span><span class="grow"><b>${esc(v.name)}</b><span class="muted small block">Tertunggak ${rm(outstanding(v))}</span></span>${icon("wa", 18)}
+        </a>`).join("")}</div>
+      <button type="button" class="btn btn-ghost btn-block" data-close>Tutup</button>`, {
+      onMount: (m) => m.querySelectorAll("[data-sent]").forEach((a) => a.addEventListener("click", () => a.classList.add("dim")))
+    });
+  });
+}
+
+function statementText(v) {
+  return `Salam ${v.name}, ini penyata daripada ${state.biz?.name || ""}.\nJumlah jualan: ${rm(v.totalDue)}\nSudah dibayar: ${rm(v.totalPaid)}\nBaki tertunggak: ${rm(outstanding(v))}\n\nTerima kasih!${brandLine()}`;
 }
 
 let detailTab = "hantar";
@@ -91,7 +110,7 @@ export async function detail(root, [id]) {
     `Jumlah dihantar: ${sent} unit`, `Terjual: ${sold} unit`, `Dipulangkan: ${returned} unit`,
     `Jumlah jualan: ${rm(v.totalDue)}`, `Sudah dibayar: ${rm(v.totalPaid)}`, `Baki tertunggak: ${rm(owe)}`,
     "", "Terima kasih!"
-  ].join("\n");
+  ].join("\n") + brandLine();
 
   const editBtn = `<button type="button" class="icon-btn" id="edit" aria-label="Edit vendor">${icon("edit", 18, "#F6F4EE")}</button>`;
   root.innerHTML = shell({ title: "Profil vendor", tab: "vendors", back: "#/vendors", action: editBtn, body: `

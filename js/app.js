@@ -1,13 +1,11 @@
 // App entry: auth state, route guard and a tiny hash router.
 import { auth, db, onAuthStateChanged, doc, getDoc } from "./firebase.js";
-import { state, isActive, loading, esc } from "./ui.js";
+import { state, loading, esc } from "./ui.js";
 import { loadBusiness } from "./data.js";
 
 const root = document.getElementById("app");
 
 const PUBLIC = ["login", "register", "forgot"];
-// Screens an expired / unpaid business may still open
-const UNPAID_OK = ["subscribe", "settings"];
 
 const routes = {
   login: () => import("./views/auth.js").then((m) => m.login),
@@ -66,9 +64,6 @@ async function render() {
       return go(state.isAdmin ? "#/admin" : "#/onboard");
     }
     if (name === "onboard" && state.biz) return go("#/dashboard");
-    if (state.biz && !name.startsWith("admin") && name !== "onboard" && !isActive() && !UNPAID_OK.includes(name)) {
-      return go("#/subscribe");
-    }
   }
 
   const loader = routes[name];

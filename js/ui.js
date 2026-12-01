@@ -168,23 +168,99 @@ export function shell({ title, tab = "", back = "", action = "", body = "", sub 
   </div>`;
 }
 
+// ---------- plans: Percubaan (14 hari Pro) → Percuma, atau Pro berbayar ----------
+export const PRICE = 20;
+export const TRIAL_DAYS = 14;
+export const LIMITS = { vendors: 3, products: 10, deliveriesPerMonth: 30 };
+
+// Month counter key in UTC (matches request.time in firestore.rules), e.g. 202612
+export const monthKey = (d = new Date()) => d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
+
+export function planInfo(b = state.biz) {
+  const now = new Date();
+  if (!b) return { tier: "none", isPro: false, canWrite: false };
+  const paidUntil = toDate(b.activeUntil);
+  const created = toDate(b.createdAt) || now;
+  const trialEnds = new Date(created.getTime() + TRIAL_DAYS * 86400000);
+  const days = (d) => Math.max(0, Math.ceil((d - now) / 86400000));
+  if (b.status === "locked") return { tier: "locked", isPro: false, canWrite: false, paidUntil, trialEnds };
+  if (paidUntil && paidUntil > now) return { tier: "pro", isPro: true, canWrite: true, paidUntil, trialEnds, daysLeft: days(paidUntil) };
+  if (trialEnds > now) return { tier: "trial", isPro: true, canWrite: true, paidUntil, trialEnds, daysLeft: days(trialEnds) };
+  return { tier: "free", isPro: false, canWrite: true, paidUntil, trialEnds, daysLeft: 0 };
+}
+export const isPro = (b = state.biz) => planInfo(b).isPro;
+export const planLabel = (t) => ({ pro: "Pro", trial: "Percubaan Pro", free: "Percuma", locked: "Dikunci" }[t] || "—");
+
+export function usage(b = state.biz) {
+  const st = (b && b.stats) || {};
+  return {
+    vendors: num(st.vendors),
+    products: num(st.products),
+    monthDeliveries: num(st.month) === monthKey() ? num(st.monthDeliveries) : 0
+  };
+}
+
+// Returns true when the action is allowed; otherwise shows the upgrade prompt.
+export function checkLimit(kind) {
+  const p = planInfo();
+  if (!p.canWrite) { toast("Akaun anda dikunci. Hubungi admin.", "bad"); return false; }
+  if (p.isPro) return true;
+  const u = usage();
+  const msg = {
+    vendors: u.vendors >= LIMITS.vendors && `Pelan Percuma terhad kepada ${LIMITS.vendors} vendor.`,
+    products: u.products >= LIMITS.products && `Pelan Percuma terhad kepada ${LIMITS.products} produk.`,
+    deliveries: u.monthDeliveries >= LIMITS.deliveriesPerMonth && `Pelan Percuma terhad kepada ${LIMITS.deliveriesPerMonth} hantaran sebulan.`
+  }[kind];
+  if (msg) { upgradeModal(msg); return false; }
+  return true;
+}
+
+// Gate for Pro-only features
+export function requirePro(feature) {
+  if (isPro()) return true;
+  upgradeModal(`${feature} ialah ciri Pro.`);
+  return false;
+}
+
+export function upgradeModal(reason) {
+  modal(`
+    <span class="pro-badge">PRO</span>
+    <h2 class="card-title">Naik taraf ke Pro</h2>
+    <p class="modal-text">${esc(reason)} Naik taraf ke Pro ${rm(PRICE)} sebulan untuk:</p>
+    <ul class="ticks">
+      <li>Vendor, produk dan hantaran tanpa had</li>
+      <li>Laporan bulan-bulan lepas + eksport CSV / PDF</li>
+      <li>Resit &amp; penyata tanpa jenama MY VENDOR</li>
+      <li>Penyata WhatsApp ke semua vendor sekali gus</li>
+      <li>Senarai peringatan: perlu dikutip &amp; tertunggak</li>
+    </ul>
+    <div class="row gap"><button type="button" class="btn btn-ghost grow" data-close>Nanti dulu</button><a href="#/subscribe" class="btn btn-gold grow" data-close>Naik taraf</a></div>`);
+}
+
+export const proLock = (label = "Pro") => `<span class="pro-badge pro-badge-sm" title="Ciri Pro">${esc(label)}</span>`;
+
+// Footer for receipts / WhatsApp text on the free plan
+export const brandLine = () => (isPro() ? "" : "\n\n— Dibuat dengan MY VENDOR · saas-vendor-sistem.vercel.app");
+
 function subBanner() {
   const b = state.biz;
   if (!b) return "";
-  const until = toDate(b.activeUntil);
-  if (b.status === "locked") return `<div class="banner banner-bad">Akaun anda dikunci. Hubungi admin.</div>`;
-  if (!until || until < new Date()) {
-    return `<a href="#/subscribe" class="banner banner-warn">${icon("lock", 16)} Langganan belum aktif — tekan untuk bayar RM20 dan mula guna.</a>`;
+  const p = planInfo(b);
+  if (p.tier === "locked") return `<div class="banner banner-bad">Akaun anda dikunci. Hubungi admin.</div>`;
+  if (p.tier === "trial") {
+    return `<a href="#/subscribe" class="banner banner-gold">${proLock()} Percubaan Pro: ${p.daysLeft} hari lagi. Selepas itu akaun jadi Percuma (data kekal). Naik taraf →</a>`;
   }
-  const days = Math.ceil((until - new Date()) / 86400000);
-  if (days <= 5) return `<a href="#/subscribe" class="banner banner-warn">Langganan tamat dalam ${days} hari (${fmtDate(until)}). Tekan untuk bayar.</a>`;
+  if (p.tier === "free") {
+    const u = usage(b);
+    return `<a href="#/subscribe" class="banner banner-warn">Pelan Percuma · ${u.vendors}/${LIMITS.vendors} vendor · ${u.monthDeliveries}/${LIMITS.deliveriesPerMonth} hantaran bulan ini — Naik taraf ke Pro →</a>`;
+  }
+  if (p.daysLeft <= 5) return `<a href="#/subscribe" class="banner banner-warn">Pro tamat dalam ${p.daysLeft} hari (${fmtDate(p.paidUntil)}). Tekan untuk bayar.</a>`;
   return "";
 }
 
+// Kept for older call sites: "can this business add/change data?"
 export function isActive(biz = state.biz) {
-  if (!biz || biz.status === "locked") return false;
-  const until = toDate(biz.activeUntil);
-  return !!until && until > new Date();
+  return planInfo(biz).canWrite;
 }
 
 export function empty(msg, cta = "") {
@@ -237,7 +313,6 @@ export function authError(e) {
     "auth/weak-password": "Kata laluan terlalu lemah (minimum 6 aksara).",
     "auth/invalid-email": "Format emel tidak sah.",
     "auth/too-many-requests": "Terlalu banyak cubaan. Cuba lagi sebentar.",
-    "auth/popup-closed-by-user": "Log masuk Google dibatalkan.",
     "auth/network-request-failed": "Tiada sambungan internet.",
     "auth/requires-recent-login": "Sila log keluar dan log masuk semula dahulu.",
     "permission-denied": "Tiada kebenaran. Pastikan langganan anda aktif."

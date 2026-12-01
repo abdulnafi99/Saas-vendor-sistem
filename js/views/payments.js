@@ -1,4 +1,4 @@
-import { state, shell, esc, rm, icon, fmtDate, loading, num, toast, busy, authError, empty, initials, waLink, dateInput } from "../ui.js";
+import { state, shell, esc, rm, icon, fmtDate, loading, num, toast, busy, authError, empty, initials, waLink, dateInput, brandLine } from "../ui.js";
 import { getVendors, getVendor, addPayment, getVendorPayments, outstanding } from "../data.js";
 import { methodLabel } from "./vendors.js";
 
@@ -67,7 +67,7 @@ export default async function payment(root, [vendorId] = []) {
       const date = new Date(f.date.value + "T12:00");
       await addPayment({ vendor: v, amount: amt, method, date, note: f.note.value });
       const left = Math.max(0, owed - amt);
-      const text = `${state.biz?.name || ""}: Terima kasih ${v.name}. Bayaran ${rm(amt)} (${methodLabel(method)}) pada ${fmtDate(date)} telah diterima. Baki tertunggak: ${rm(left)}.`;
+      const text = `${state.biz?.name || ""}: Terima kasih ${v.name}. Bayaran ${rm(amt)} (${methodLabel(method)}) pada ${fmtDate(date)} telah diterima. Baki tertunggak: ${rm(left)}.${brandLine()}`;
       toast("Bayaran disimpan.");
       root.querySelector(".content").innerHTML = `
         <section class="card stack center">

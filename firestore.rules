@@ -1,8 +1,12 @@
 rules_version = '2';
 
-// MY VENDOR — multi-tenant rules.
+// MY VENDOR — multi-tenant rules with Free / Trial / Pro plans.
 // - Each business lives at businesses/{ownerUid}; only that owner can read/write its data.
-// - The owner can only add/change data while the subscription is active and not locked.
+// - Pro = paid (activeUntil in the future) or within 14 days of sign-up (trial).
+// - Free plan: at most 3 vendors and 30 deliveries per calendar month (UTC).
+//   Limits are checked against counters in businesses/{uid}.stats, which the owner
+//   can only move upwards, and which must change in the same write as the new doc.
+// - A locked business cannot write anything.
 // - The owner can never set their own subscription fields (activeUntil, status, plan, lastPaidAt).
 // - Admins (a doc at admins/{uid}, created by hand in the console) manage subscriptions
 //   but cannot read a business's vendors, products, deliveries or payments.
@@ -12,12 +16,45 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function isOwner(bizId) { return signedIn() && request.auth.uid == bizId; }
-    function biz(bizId) { return get(/databases/$(database)/documents/businesses/$(bizId)).data; }
-    function isActive(bizId) {
+    function bizPath(bizId) { return /databases/$(database)/documents/businesses/$(bizId); }
+    function biz(bizId) { return get(bizPath(bizId)).data; }
+    function bizAfter(bizId) { return getAfter(bizPath(bizId)).data; }
+
+    function canWrite(bizId) { return biz(bizId).get('status', 'pending') != 'locked'; }
+    function isPro(bizId) {
       let b = biz(bizId);
-      return b.get('status', 'pending') != 'locked'
-        && b.get('activeUntil', null) != null
-        && b.activeUntil > request.time;
+      return (b.get('activeUntil', null) != null && b.activeUntil > request.time)
+        || (b.get('createdAt', null) != null && b.createdAt + duration.value(14, 'd') > request.time);
+    }
+    function monthKey() { return request.time.year() * 100 + request.time.month(); }
+
+    // New vendor: counter goes up by exactly one in the same write; free plan max 3
+    function vendorQuotaOk(bizId) {
+      let before = biz(bizId).get('stats', {}).get('vendors', 0);
+      let after = bizAfter(bizId).get('stats', {}).get('vendors', 0);
+      return after == before + 1 && (isPro(bizId) || after <= 3);
+    }
+
+    // New delivery: this month's counter goes up by exactly one; free plan max 30 a month
+    function deliveryQuotaOk(bizId) {
+      let s0 = biz(bizId).get('stats', {});
+      let s1 = bizAfter(bizId).get('stats', {});
+      let prev = s0.get('month', 0) == monthKey() ? s0.get('monthDeliveries', 0) : 0;
+      return s1.get('month', 0) == monthKey()
+        && s1.get('monthDeliveries', 0) == prev + 1
+        && (isPro(bizId) || s1.get('monthDeliveries', 0) <= 30);
+    }
+
+    // Owner edits to counters: vendors/deliveries never go down; the month can only
+    // roll forward to the current month, and within a month the count never goes down.
+    function statsOk() {
+      let o = resource.data.get('stats', {});
+      let n = request.resource.data.get('stats', {});
+      return n.get('vendors', 0) >= o.get('vendors', 0)
+        && n.get('deliveries', 0) >= o.get('deliveries', 0)
+        && (n.get('month', 0) == o.get('month', 0)
+              ? n.get('monthDeliveries', 0) >= o.get('monthDeliveries', 0)
+              : n.get('month', 0) == monthKey());
     }
 
     // Admin registry: readable by the admin themself, never writable from the app
@@ -29,10 +66,13 @@ service cloud.firestore {
     match /businesses/{bizId} {
       allow read: if isOwner(bizId) || isAdmin();
 
-      // Sign-up: owner creates their own profile, starting unpaid
+      // Sign-up: owner creates their own profile, unpaid, trial clock = server time
       allow create: if isOwner(bizId)
         && request.resource.data.status == 'pending'
         && request.resource.data.activeUntil == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.get('stats', {}).get('vendors', 0) == 0
+        && request.resource.data.get('stats', {}).get('monthDeliveries', 0) == 0
         && request.resource.data.name is string && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 120
         && !('lastPaidAt' in request.resource.data);
@@ -40,15 +80,24 @@ service cloud.firestore {
       // Owner may edit profile + usage counters, but never subscription fields
       allow update: if (isOwner(bizId)
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['activeUntil', 'status', 'plan', 'lastPaidAt', 'refCode', 'createdAt']))
+              .hasAny(['activeUntil', 'status', 'plan', 'lastPaidAt', 'refCode', 'createdAt'])
+          && statsOk())
         || isAdmin();
 
       allow delete: if false;
 
-      // Business data: owner only; writes need an active subscription
+      // Business data: owner only; nothing can be written while the account is locked
       match /{sub}/{docId} {
         allow read: if isOwner(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta'];
-        allow write: if isOwner(bizId) && isActive(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta'];
+        allow update, delete: if isOwner(bizId) && canWrite(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta'];
+        allow create: if isOwner(bizId) && canWrite(bizId) && sub in ['products', 'payments', 'meta'];
+      }
+      // Creating vendors and deliveries counts against the plan limits
+      match /vendors/{vendorId} {
+        allow create: if isOwner(bizId) && canWrite(bizId) && vendorQuotaOk(bizId);
+      }
+      match /deliveries/{deliveryId} {
+        allow create: if isOwner(bizId) && canWrite(bizId) && deliveryQuotaOk(bizId);
       }
     }
 
