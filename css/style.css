@@ -102,7 +102,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 .chip-radio input:checked + span { background: var(--forest); border-color: var(--forest); color: var(--cream); }
 .chip-radio input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; }
-.filters > * { flex: 1 1 140px; max-width: 260px; }
+.filters > * { flex: 1 1 140px; max-width: 260px; min-width: 0; }
 .chip-input { width: auto; min-height: 42px; border-radius: 999px; padding: 0 14px; font-size: 13px; font-weight: 600; background: #fff; }
 .qty { width: 58px; min-height: 44px; padding: 0 4px; text-align: center; font-weight: 800; font-size: 17px; }
 .step { width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid var(--line-2); background: #fff; font-size: 20px; font-weight: 700; color: var(--forest); cursor: pointer; }
@@ -310,4 +310,80 @@ code { background: var(--sand); padding: 1px 6px; border-radius: 6px; font-size:
   .card { border: 1px solid #ccc; break-inside: avoid; }
   .card-dark { background: #fff !important; color: #000 !important; border: 1px solid #000; }
   .card-dark b, .card-dark .gold, .card-dark .salmon { color: #000 !important; }
+}
+
+/* ---------- motion: fade in + smart move ---------- */
+@keyframes rise-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(18px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes grow-w { from { width: 0; } }
+@keyframes grow-h { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes glide { from { transform: translateX(calc(var(--from) * 100%)); } to { transform: translateX(calc(var(--to) * 100%)); } }
+
+:root { --ease: cubic-bezier(.22, .9, .3, 1); }
+
+/* each screen: blocks rise in one after another */
+.content > *, .admin-main > * { animation: rise-in .5s var(--ease) both; }
+.content > *:nth-child(1), .admin-main > *:nth-child(1) { animation-delay: 0ms; }
+.content > *:nth-child(2), .admin-main > *:nth-child(2) { animation-delay: 50ms; }
+.content > *:nth-child(3), .admin-main > *:nth-child(3) { animation-delay: 100ms; }
+.content > *:nth-child(4), .admin-main > *:nth-child(4) { animation-delay: 150ms; }
+.content > *:nth-child(5), .admin-main > *:nth-child(5) { animation-delay: 200ms; }
+.content > *:nth-child(6), .admin-main > *:nth-child(6) { animation-delay: 250ms; }
+.content > *:nth-child(7), .admin-main > *:nth-child(7) { animation-delay: 300ms; }
+.content > *:nth-child(n+8), .admin-main > *:nth-child(n+8) { animation-delay: 340ms; }
+.content.still > *, .admin-main.still > * { animation: none; }
+
+/* stat tiles and list rows cascade inside their block */
+.stats > .stat, .kpis > .stat { animation: pop-in .5s var(--ease) both; }
+.stats > .stat:nth-child(2), .kpis > .stat:nth-child(2) { animation-delay: 60ms; }
+.stats > .stat:nth-child(3), .kpis > .stat:nth-child(3) { animation-delay: 120ms; }
+.stats > .stat:nth-child(4), .kpis > .stat:nth-child(4) { animation-delay: 180ms; }
+.stats > .stat:nth-child(5) { animation-delay: 240ms; }
+.stats > .stat:nth-child(6) { animation-delay: 300ms; }
+.stats > .stat:nth-child(7) { animation-delay: 360ms; }
+.list > .list-row { animation: fade-in .45s ease both; }
+.list > .list-row:nth-child(2) { animation-delay: 60ms; }
+.list > .list-row:nth-child(3) { animation-delay: 120ms; }
+.list > .list-row:nth-child(4) { animation-delay: 180ms; }
+.list > .list-row:nth-child(n+5) { animation-delay: 220ms; }
+.content.still .list > .list-row { animation: none; }
+
+/* meters fill, chart bars rise */
+.meter span { animation: grow-w .9s var(--ease) .15s both; }
+.bar span { transform-origin: bottom; animation: grow-h .7s var(--ease) both; }
+.bar:nth-child(3n+2) span { animation-delay: 40ms; }
+.bar:nth-child(3n) span { animation-delay: 80ms; }
+
+/* login / register */
+.auth-hero > .brand, .auth-copy, .auth-points li { animation: rise-in .6s var(--ease) both; }
+.auth-copy { animation-delay: 80ms; }
+.auth-points li:nth-child(1) { animation-delay: 160ms; }
+.auth-points li:nth-child(2) { animation-delay: 230ms; }
+.auth-points li:nth-child(3) { animation-delay: 300ms; }
+.auth-card { animation: pop-in .6s var(--ease) .12s both; }
+.auth-foot { animation: fade-in .6s ease .3s both; }
+.blob { animation: fade-in 1.2s ease both; }
+
+/* header title slides in with each screen */
+.topbar-title, .topbar .icon-btn { animation: fade-in .35s ease both; }
+
+/* smart move: active tab pill glides between tabs */
+.bottom-nav { position: fixed; }
+.nav-glider { position: absolute; top: 8px; left: 6px; width: calc((100% - 12px) / 5); height: 28px; pointer-events: none;
+  transform: translateX(calc(var(--to) * 100%)); animation: glide .45s var(--ease) both; }
+.nav-glider::before { content: ""; position: absolute; left: 50%; top: 0; width: 42px; height: 28px; margin-left: -21px; border-radius: 999px; background: var(--tan); }
+.bottom-nav .nav-item { position: relative; z-index: 1; }
+.bottom-nav .nav-item.active .nav-ico { background: transparent; }
+
+/* buttons and cards respond to touch */
+.card-link, .tile, .btn, .chip, .step { transition: transform .15s var(--ease), box-shadow .2s, background .2s, border-color .2s; }
+.tile:active, .card-link:active, .chip:active, .step:active { transform: scale(.97); }
+
+/* modal: backdrop fades, sheet springs up */
+.modal-backdrop { animation: fade-in .2s ease both; }
+.modal { animation: pop-in .35s var(--ease) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

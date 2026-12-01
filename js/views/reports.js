@@ -54,7 +54,7 @@ export default async function reports(root) {
       <div class="row between"><span>Kos barang terjual</span><b>−${rm(cogs)}</b></div>
       <div class="row between"><span>Rugi stok pulang/rosak</span><b class="salmon">−${rm(loss)}</b></div>
       <hr>
-      <div class="row between"><span class="strong">Untung bersih</span><b class="xl">${rm(net)}</b></div>
+      <div class="row between"><span class="strong">Untung bersih</span><b class="xl" data-count="${net}" data-fmt="rm">${rm(net)}</b></div>
       <div class="row between small"><span>Bayaran diterima bulan ini</span><b>${rm(collected)}</b></div>
     </section>
     ${pro ? "" : `<a href="#/subscribe" class="card teaser"><span class="row between"><b>Laporan bulan-bulan lepas &amp; eksport</b>${proLock()}</span><span class="muted small">Pelan Percuma menunjukkan bulan semasa sahaja. Naik taraf untuk lihat sejarah dan muat turun CSV / PDF.</span></a>`}

@@ -65,7 +65,7 @@ export async function list(root) {
       }).join("") : empty(vendors.length ? "Tiada vendor sepadan." : "Belum ada vendor. Tambah kedai pertama yang anda hantar stok.")}`;
     root.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { listFilter = b.dataset.f; draw(); }));
     const qi = root.querySelector("#q");
-    qi.addEventListener("input", () => { search = qi.value; const pos = qi.selectionStart; draw(); const n = root.querySelector("#q"); n.focus(); n.setSelectionRange(pos, pos); });
+    qi.addEventListener("input", () => { root.querySelector(".content").classList.add("still"); search = qi.value; const pos = qi.selectionStart; draw(); const n = root.querySelector("#q"); n.focus(); n.setSelectionRange(pos, pos); });
   };
   root.innerHTML = shell({ title: "Vendor", tab: "vendors", action: addBtn, body: "" });
   draw();

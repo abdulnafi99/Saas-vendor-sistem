@@ -1,6 +1,6 @@
 // App entry: auth state, route guard and a tiny hash router.
 import { auth, db, onAuthStateChanged, doc, getDoc } from "./firebase.js";
-import { state, loading, esc } from "./ui.js";
+import { state, loading, esc, animateCounts } from "./ui.js";
 import { loadBusiness } from "./data.js";
 
 const root = document.getElementById("app");
@@ -100,6 +100,9 @@ function showError(e) {
 }
 
 window.addEventListener("hashchange", render);
+
+// Animate numbers on any screen as soon as it is drawn (covers in-view re-renders too)
+new MutationObserver(() => animateCounts(root)).observe(root, { childList: true, subtree: true });
 
 root.innerHTML = loading();
 

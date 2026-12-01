@@ -1,6 +1,6 @@
 // MY VENDOR service worker: keeps the app shell available offline.
 // Data always comes live from Firestore (other origins are never cached here).
-const CACHE = "myvendor-v4";
+const CACHE = "myvendor-v5";
 const SHELL = [
   "/", "/index.html", "/css/style.css", "/manifest.webmanifest",
   "/js/app.js", "/js/ui.js", "/js/data.js", "/js/firebase.js",
