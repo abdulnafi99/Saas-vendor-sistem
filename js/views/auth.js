@@ -32,9 +32,15 @@ const field = (id, label, type, extra = "") => `
     <input id="${id}" name="${id}" type="${type}" ${extra}>
   </div>`;
 
-export async function login(root) {
-  root.innerHTML = frame("Selamat kembali", "Track Your Stock. Monitor Your Sales. Know Your Profit.", `
-    <h2 class="card-title">Log masuk akaun bisnes</h2>
+export async function login(root, params = []) {
+  const admin = params[0] === "admin";
+  const foot = admin
+    ? `<a href="#/login" class="link">← Log masuk peniaga</a>`
+    : `<span>Belum ada akaun? <a href="#/register" class="link">Daftar sekarang</a></span>
+       <a href="#/login/admin" class="admin-login">${icon("shield", 16)} Log masuk admin</a>`;
+  root.innerHTML = frame(admin ? "Panel Admin" : "Selamat kembali", admin ? "Log masuk untuk urus pelanggan dan langganan MY VENDOR." : "Track Your Stock. Monitor Your Sales. Know Your Profit.", `
+    ${admin ? `<span class="pro-badge">ADMIN</span>` : ""}
+    <h2 class="card-title">${admin ? "Log masuk admin" : "Log masuk akaun bisnes"}</h2>
     <form id="f" class="stack" novalidate>
       ${field("email", "Emel", "email", 'autocomplete="email" required placeholder="nama@bisnes.com"')}
       <div class="field">
@@ -46,7 +52,7 @@ export async function login(root) {
       </div>
       <div class="row between"><span></span><a href="#/forgot" class="link">Lupa kata laluan?</a></div>
       <button class="btn btn-primary btn-block" type="submit">Log Masuk</button>
-    </form>`, `Belum ada akaun? <a href="#/register" class="link">Daftar sekarang</a>`);
+    </form>`, foot);
 
   const pw = root.querySelector("#password");
   root.querySelector(".pw-toggle").addEventListener("click", (e) => {
@@ -60,6 +66,7 @@ export async function login(root) {
     if (!email || !password) return toast("Isi emel dan kata laluan.", "bad");
     const btn = e.target.querySelector("[type=submit]");
     busy(btn, true);
+    try { if (admin) sessionStorage.setItem("mv_after_login", "#/admin"); } catch { /* storage unavailable */ }
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {

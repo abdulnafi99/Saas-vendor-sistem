@@ -200,7 +200,10 @@ code { background: var(--sand); padding: 1px 6px; border-radius: 6px; font-size:
 .auth-points li { display: flex; align-items: center; gap: 12px; color: var(--cream); padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); }
 .auth-panel { position: relative; margin-top: -56px; padding: 0 16px 28px; display: flex; flex-direction: column; align-items: center; gap: 18px; flex: 1; }
 .auth-card { width: 100%; max-width: 440px; padding: 24px; }
-.auth-foot { font-size: 14px; color: var(--ink-2); text-align: center; }
+.auth-foot { font-size: 14px; color: var(--ink-2); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.admin-login { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line-2); background: #fff; color: var(--ink-2); font-size: 13px; font-weight: 600; text-decoration: none; }
+.admin-login:hover { border-color: var(--forest); color: var(--forest); }
+.auth-card .pro-badge { margin-bottom: 10px; }
 
 /* ---------- app shell ---------- */
 .app { min-height: 100vh; }

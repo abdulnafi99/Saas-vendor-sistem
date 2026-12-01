@@ -60,9 +60,13 @@ async function render() {
   let { name, params } = parse();
   const signedIn = !!state.user;
 
-  if (!signedIn && !PUBLIC.includes(name)) return go("#/login");
+  if (!signedIn && !PUBLIC.includes(name)) return go(name.startsWith("admin") ? "#/login/admin" : "#/login");
   if (signedIn) {
     if (PUBLIC.includes(name) || !name) {
+      // Signed in from the admin login → go to the admin panel
+      let after = null;
+      try { after = sessionStorage.getItem("mv_after_login"); sessionStorage.removeItem("mv_after_login"); } catch { /* storage unavailable */ }
+      if (after === "#/admin") return go("#/admin");
       return go(state.isAdmin && !state.biz ? "#/admin" : state.biz ? "#/dashboard" : "#/onboard");
     }
     if (name.startsWith("admin") && !state.isAdmin) name = "admin-help";
