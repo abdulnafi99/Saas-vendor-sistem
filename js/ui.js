@@ -65,6 +65,8 @@ const P = {
   plus: "M12 5v14M5 12h14",
   back: "M15 6l-6 6 6 6",
   chev: "M9 6l6 6-6 6",
+  menu: "M4 6h16M4 12h16M4 18h10",
+  x: "M6 6l12 12M18 6L6 18",
   pos: "M4 4h16v10H4zM8 18h8M12 14v4M7 8h4",
   cash: "M2 7h20v10H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M5 10v4M19 10v4",
   qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z",
@@ -134,10 +136,6 @@ export function confirmBox(message, { okLabel = "Ya", danger = false } = {}) {
 }
 
 // ---------- layout ----------
-let lastTabIndex = -1;
-let glideFrom = -1;
-let glideStart = 0;
-const GLIDE_MS = 450;
 
 const TABS = [
   { href: "#/dashboard", label: "Dashboard", icon: "home", key: "dashboard" },
@@ -150,34 +148,25 @@ const TABS = [
 
 export function shell({ title, tab = "", back = "", action = "", body = "", sub = "" }) {
   const biz = state.biz || {};
-  // "Smart move": the active-tab pill glides from the previous tab to this one
-  // Screens redraw the shell more than once (loading → data), so the glide keeps
-  // running across redraws by resuming with a negative delay.
-  const idx = TABS.findIndex((t) => t.key === tab);
-  const now = performance.now();
-  if (idx >= 0 && idx !== lastTabIndex) {
-    glideFrom = lastTabIndex >= 0 ? lastTabIndex : idx;
-    glideStart = now;
-    lastTabIndex = idx;
-  }
-  const elapsed = now - glideStart;
-  const from = elapsed < GLIDE_MS ? glideFrom : idx;
-  const glider = idx >= 0 ? `<span class="nav-glider" aria-hidden="true" style="--n:${TABS.length};--from:${from};--to:${idx};animation-delay:-${Math.round(Math.min(elapsed, GLIDE_MS))}ms"></span>` : "";
-  const nav = TABS.map((t) => `
-    <a href="${t.href}" class="nav-item ${t.key === tab ? "active" : ""}" ${t.key === tab ? 'aria-current="page"' : ""}>
-      <span class="nav-ico">${icon(t.icon, 20)}</span><span>${t.label}</span>
-    </a>`).join("");
+  const item = (href, label, ico, key, i) => `
+    <a href="${href}" class="nav-item ${key === tab ? "active" : ""}" ${key === tab ? 'aria-current="page"' : ""} style="--i:${i}" title="${label}">
+      <span class="nav-ico">${icon(ico, 20)}</span><span class="nav-label">${label}</span>
+    </a>`;
+  const nav = TABS.map((t, i) => item(t.href, t.label, t.icon, t.key, i)).join("") + item("#/settings", "Tetapan", "cog", "settings", TABS.length);
   return `
   <div class="app">
-    <aside class="side">
-      <div class="brand"><span class="brand-mark">${LOGO}</span><span class="brand-name">MY VENDOR</span></div>
-      <nav class="side-nav" aria-label="Menu utama">${nav}
-        <a href="#/settings" class="nav-item ${tab === "settings" ? "active" : ""}"><span class="nav-ico">${icon("cog", 20)}</span><span>Tetapan</span></a>
-      </nav>
-      <a href="#/settings" class="side-biz"><span class="avatar">${esc(initials(biz.name))}</span><span>${esc(biz.name || "")}</span></a>
+    <div class="side-backdrop" data-nav-close aria-hidden="true"></div>
+    <aside class="side" id="side-nav" aria-label="Menu utama">
+      <div class="side-head">
+        <a href="#/dashboard" class="brand"><span class="brand-mark">${LOGO}</span><span class="brand-name nav-label">MY VENDOR</span></a>
+        <button type="button" class="icon-btn side-close" data-nav-close aria-label="Tutup menu">${icon("x", 20, "#F6F4EE", 2.2)}</button>
+      </div>
+      <nav class="side-nav">${nav}</nav>
+      <a href="#/settings" class="side-biz" title="${esc(biz.name || "")}"><span class="avatar">${esc(initials(biz.name))}</span><span class="nav-label">${esc(biz.name || "")}</span></a>
     </aside>
     <div class="main">
       <header class="topbar">
+        <button type="button" class="icon-btn nav-toggle" data-nav-toggle aria-controls="side-nav" aria-label="Menu">${icon("menu", 20, "#F6F4EE", 2.2)}</button>
         ${back ? `<a href="${back}" class="icon-btn" aria-label="Kembali">${icon("back", 20, "#F6F4EE", 2.2)}</a>` : ""}
         <div class="topbar-title"><h1>${esc(title)}</h1>${sub ? `<span class="topbar-sub">${esc(sub)}</span>` : ""}</div>
         ${action}
@@ -186,9 +175,30 @@ export function shell({ title, tab = "", back = "", action = "", body = "", sub 
       ${subBanner()}
       <main class="content">${body}</main>
     </div>
-    <nav class="bottom-nav" aria-label="Navigasi utama">${glider}${nav}</nav>
   </div>`;
 }
+
+// ---------- sidebar: slide-in drawer on phones, collapsible rail on desktop ----------
+const wide = () => window.matchMedia("(min-width: 900px)").matches;
+try { if (localStorage.getItem("mv_nav_collapsed") === "1") document.body.classList.add("nav-collapsed"); } catch { /* storage unavailable */ }
+function setOpen(open) {
+  document.body.classList.toggle("nav-open", open);
+  document.querySelectorAll("[data-nav-toggle]").forEach((b) => b.setAttribute("aria-expanded", open));
+  if (open) setTimeout(() => document.querySelector(".side .nav-item.active, .side .nav-item")?.focus({ preventScroll: true }), 300);
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-nav-toggle]")) {
+    if (wide()) {
+      const c = !document.body.classList.contains("nav-collapsed");
+      document.body.classList.toggle("nav-collapsed", c);
+      try { localStorage.setItem("mv_nav_collapsed", c ? "1" : "0"); } catch { /* storage unavailable */ }
+    } else setOpen(!document.body.classList.contains("nav-open"));
+    return;
+  }
+  if (e.target.closest("[data-nav-close]") || (e.target.closest(".side a") && !wide())) setOpen(false);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("nav-open")) setOpen(false); });
+window.addEventListener("hashchange", () => setOpen(false));
 
 // ---------- plans: Percubaan (14 hari Pro) → Percuma, atau Pro berbayar ----------
 export const PRICE = 20;
