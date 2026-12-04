@@ -39,6 +39,7 @@ export async function settings(root) {
     ${subCard()}
     <section class="card list">
       <button type="button" class="list-row" id="pw">${icon("lock", 20)}<span class="grow strong">Tukar kata laluan</span></button>
+      <button type="button" class="list-row" id="posqr">${icon("qr", 20)}<span class="grow strong">QR bayaran POS</span><span class="muted small">${b.posQr ? "Sudah dimuat naik" : "Belum ada"}</span></button>
       <button type="button" class="list-row" id="export">${icon("download", 20)}<span class="grow strong">Eksport data saya</span><span class="muted small">CSV</span></button>
       <button type="button" class="list-row" id="privacy">${icon("shield", 20)}<span class="grow strong">Privasi data</span></button>
       ${state.isAdmin ? `<a class="list-row" href="#/admin">${icon("user", 20)}<span class="grow strong">Panel admin</span></a>` : ""}
@@ -93,6 +94,33 @@ export async function settings(root) {
     busy(btn, false);
   });
 
+  root.querySelector("#posqr").addEventListener("click", () => {
+    if (!requirePro("QR bayaran POS")) return;
+    modal(`
+      <h2 class="card-title">QR bayaran POS</h2>
+      <p class="modal-text">Muat naik gambar QR DuitNow / TNG kedai anda. Ia dipaparkan kepada pelanggan bila mereka pilih bayar QR di POS.</p>
+      ${b.posQr ? `<img src="${esc(b.posQr)}" alt="QR semasa" class="qr center-block">` : ""}
+      <label class="btn btn-ghost btn-block" for="qr-file">${icon("download", 18)} Pilih gambar QR</label>
+      <input id="qr-file" type="file" accept="image/*" class="sr">
+      <div class="row gap">${b.posQr ? `<button type="button" class="btn btn-ghost grow bad" id="qr-del">Buang</button>` : ""}<button type="button" class="btn btn-primary grow" data-close>Tutup</button></div>`, {
+      onMount: (m, close) => {
+        m.querySelector("#qr-file").addEventListener("change", async (e) => {
+          const f = e.target.files[0];
+          if (!f) return;
+          try {
+            const dataUrl = await shrinkImage(f, 640);
+            await updateBusinessProfile({ posQr: dataUrl });
+            toast("QR disimpan.");
+            close(); settings(root);
+          } catch (err) { toast(authError(err), "bad"); }
+        });
+        m.querySelector("#qr-del")?.addEventListener("click", async () => {
+          try { await updateBusinessProfile({ posQr: null }); toast("QR dibuang."); close(); settings(root); } catch (err) { toast(authError(err), "bad"); }
+        });
+      }
+    });
+  });
+
   root.querySelector("#privacy").addEventListener("click", () => modal(`
     <h2 class="card-title">Privasi data</h2>
     <p class="modal-text">Data vendor, produk, hantaran dan bayaran anda disimpan dalam ruang bisnes anda sendiri. Tiada pelanggan lain boleh melihatnya, dan admin MY VENDOR hanya melihat maklumat langganan (nama bisnes, emel, telefon, tarikh aktif).</p>
@@ -128,6 +156,7 @@ export async function subscribe(root) {
           ${row("Resit tanpa jenama MY VENDOR", "—", "✓")}
           ${row("Penyata WhatsApp ke semua vendor", "—", "✓")}
           ${row("Senarai perlu dikutip &amp; tertunggak", "—", "✓")}
+          ${row("Sistem POS (tunai &amp; QR)", "—", "✓")}
         </tbody>
       </table></div>
       <p class="hint">Data anda kekal walaupun turun ke Percuma.</p>
@@ -188,3 +217,24 @@ export async function subscribe(root) {
 }
 
 export const methodName = (m) => ({ tng: "TNG eWallet", duitnow: "DuitNow QR" }[m] || m);
+
+// Resize an image in the browser and return a compact JPEG data URL (kept small enough for Firestore)
+function shrinkImage(file, max) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      const out = c.toDataURL("image/jpeg", 0.85);
+      if (out.length > 600000) return reject(new Error("Gambar terlalu besar. Cuba gambar lain."));
+      resolve(out);
+    };
+    img.onerror = () => reject(new Error("Fail bukan gambar yang sah."));
+    img.src = URL.createObjectURL(file);
+  });
+}

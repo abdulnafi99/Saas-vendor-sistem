@@ -1,5 +1,5 @@
 import { state, shell, esc, rm, int, pct, icon, fmtDate, toDate, monthRange, thisMonth, loading, num, initials, isPro, proLock, upgradeModal } from "../ui.js";
-import { getVendors, getDeliveriesBetween, getOpenDeliveries, outstanding } from "../data.js";
+import { getVendors, getDeliveriesBetween, getOpenDeliveries, getSalesBetween, outstanding } from "../data.js";
 
 let filter = { month: thisMonth(), vendor: "" };
 
@@ -8,7 +8,12 @@ export default async function dashboard(root) {
   const pro = isPro();
   if (!pro) filter.month = thisMonth(); // free plan: current month only
   const { start, end, label } = monthRange(filter.month);
-  const [vendors, deliveriesAll, openAll] = await Promise.all([getVendors(), getDeliveriesBetween(start, end), pro ? getOpenDeliveries() : Promise.resolve([])]);
+  const [vendors, deliveriesAll, openAll, posSales] = await Promise.all([
+    getVendors(), getDeliveriesBetween(start, end),
+    pro ? getOpenDeliveries() : Promise.resolve([]),
+    pro ? getSalesBetween(start, end).catch(() => []) : Promise.resolve([])
+  ]);
+  const posTotal = posSales.reduce((a, s) => a + num(s.total), 0);
   const deliveries = filter.vendor ? deliveriesAll.filter((d) => d.vendorId === filter.vendor) : deliveriesAll;
   const vSel = filter.vendor ? vendors.filter((v) => v.id === filter.vendor) : vendors;
 
@@ -21,7 +26,7 @@ export default async function dashboard(root) {
       const s = d.settlement;
       sold += num(s.sold); returned += num(s.returned); sales += num(s.due); gross += num(s.gross); loss += num(s.loss);
       const pv = (perVendor[d.vendorId] ||= { sold: 0, returned: 0, sent: 0, name: d.vendorName });
-      pv.sold += num(s.sold); pv.returned += num(s.returned);
+      pv.sold += num(s.sold); pv.returned += num(s.returned); pv.due = (pv.due || 0) + num(s.due);
       const day = toDate(d.deliveredAt).getDate();
       daily[day] = (daily[day] || 0) + num(s.due);
     } else {
@@ -71,6 +76,7 @@ export default async function dashboard(root) {
       <div class="stat"><span class="label">Masih di kedai</span><b data-count="${openUnits}" data-fmt="int">${int(openUnits)}</b><span class="muted small">belum dikira</span></div>
       <div class="stat"><span class="label">Jualan</span><b data-count="${sales}" data-fmt="rm">${rm(sales)}</b><span class="muted small">hasil dari unit terjual</span></div>
       <div class="stat"><span class="label">Untung bersih</span><b class="${gross - loss >= 0 ? "good" : "bad"}" data-count="${gross - loss}" data-fmt="rm">${rm(gross - loss)}</b><span class="muted small">untung kasar ${rm(gross)} − rugi ${rm(loss)}</span></div>
+      ${pro ? `<a href="#/pos" class="stat stat-gold span-2 stat-link"><span class="label">${icon("pos", 14)} Jualan POS bulan ini</span><b data-count="${posTotal}" data-fmt="rm">${rm(posTotal)}</b><span class="small">${posSales.length} transaksi tunai &amp; QR</span></a>` : ""}
       <div class="stat stat-dark span-2"><span class="label">Tertunggak (semua masa)</span><b data-count="${owed}" data-fmt="rm">${rm(owed)}</b><span class="small">${owingCount} vendor belum bayar penuh</span></div>
     </section>
 
@@ -81,6 +87,8 @@ export default async function dashboard(root) {
       <div class="bars" role="img" aria-label="Carta jualan harian bagi ${esc(label)}">${bars}</div>
       <div class="row between muted tiny"><span>1</span><span>${daysInMonth}</span></div>
     </section>
+
+    ${vendorChart(perVendor, vendors, label)}
 
     ${remindersBlock(pro, openAll, vendors)}
 
@@ -139,4 +147,28 @@ function remindersBlock(pro, open, vendors) {
         ${owing.map((v) => `<a class="list-row" href="#/payment/${esc(v.id)}">${icon("card", 20, "#8A2F1E")}<span class="grow"><b>Tuntut bayaran: ${esc(v.name)}</b><span class="muted small block">Tertunggak ${rm(outstanding(v))}</span></span><span class="tag tag-bad">${rm(outstanding(v))}</span></a>`).join("")}
       </div>
     </section>`;
+}
+
+// Sales (RM of settled deliveries) per vendor for the month, as animated horizontal bars
+function vendorChart(perVendor, vendors, label) {
+  const sales = {};
+  for (const [id, p] of Object.entries(perVendor)) sales[id] = { name: p.name, due: 0, sold: p.sold, sent: p.sent };
+  return `<section class="card" id="vchart">
+    <div class="row between"><h2 class="h2">Jualan ikut vendor</h2><span class="muted small">${esc(label)}</span></div>
+    ${vchartRows(perVendor)}
+  </section>`;
+}
+function vchartRows(perVendor) {
+  const rows = Object.entries(perVendor).map(([id, p]) => ({ id, name: p.name, due: p.due || 0, sold: p.sold })).sort((a, b) => b.due - a.due);
+  if (!rows.length || rows.every((r) => !r.due)) return `<p class="muted small">Jualan akan dipaparkan selepas hantaran dikira (Kutip &amp; kira baki).</p>`;
+  const max = Math.max(...rows.map((r) => r.due), 1);
+  const total = rows.reduce((a, r) => a + r.due, 0);
+  return `<div class="hbars" role="img" aria-label="Graf jualan ikut vendor">
+    ${rows.map((r, i) => `
+      <a class="hbar" href="#/vendor/${esc(r.id)}" style="--w:${Math.max(2, Math.round((r.due / max) * 100))}%;--d:${i * 70}ms">
+        <span class="hbar-top"><span class="hbar-name">${esc(r.name)}</span><b>${rm(r.due)}</b></span>
+        <span class="hbar-track"><span class="hbar-fill ${i === 0 ? "top" : ""}"></span></span>
+        <span class="tiny muted">${int(r.sold)} unit · ${Math.round((r.due / total) * 100)}% daripada jualan</span>
+      </a>`).join("")}
+  </div>`;
 }

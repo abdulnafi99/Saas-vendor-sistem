@@ -65,6 +65,9 @@ const P = {
   plus: "M12 5v14M5 12h14",
   back: "M15 6l-6 6 6 6",
   chev: "M9 6l6 6-6 6",
+  pos: "M4 4h16v10H4zM8 18h8M12 14v4M7 8h4",
+  cash: "M2 7h20v10H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M5 10v4M19 10v4",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z",
   user: "M16 20v-2a4 4 0 0 0-8 0v2M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
   card: "M2 6h20v13H2zM2 10h20M6 15h4",
   cog: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M4 12h2M18 12h2M12 4v2M12 18v2",
@@ -141,6 +144,7 @@ const TABS = [
   { href: "#/vendors", label: "Vendor", icon: "store", key: "vendors" },
   { href: "#/products", label: "Produk", icon: "box", key: "products" },
   { href: "#/deliver", label: "Stok", icon: "chart", key: "stock" },
+  { href: "#/pos", label: "POS", icon: "pos", key: "pos" },
   { href: "#/reports", label: "Laporan", icon: "doc", key: "reports" }
 ];
 
@@ -158,7 +162,7 @@ export function shell({ title, tab = "", back = "", action = "", body = "", sub 
   }
   const elapsed = now - glideStart;
   const from = elapsed < GLIDE_MS ? glideFrom : idx;
-  const glider = idx >= 0 ? `<span class="nav-glider" aria-hidden="true" style="--from:${from};--to:${idx};animation-delay:-${Math.round(Math.min(elapsed, GLIDE_MS))}ms"></span>` : "";
+  const glider = idx >= 0 ? `<span class="nav-glider" aria-hidden="true" style="--n:${TABS.length};--from:${from};--to:${idx};animation-delay:-${Math.round(Math.min(elapsed, GLIDE_MS))}ms"></span>` : "";
   const nav = TABS.map((t) => `
     <a href="${t.href}" class="nav-item ${t.key === tab ? "active" : ""}" ${t.key === tab ? 'aria-current="page"' : ""}>
       <span class="nav-ico">${icon(t.icon, 20)}</span><span>${t.label}</span>
@@ -251,6 +255,7 @@ export function upgradeModal(reason) {
       <li>Resit &amp; penyata tanpa jenama MY VENDOR</li>
       <li>Penyata WhatsApp ke semua vendor sekali gus</li>
       <li>Senarai peringatan: perlu dikutip &amp; tertunggak</li>
+      <li>Sistem POS — jual terus dengan bayaran tunai &amp; QR</li>
     </ul>
     <div class="row gap"><button type="button" class="btn btn-ghost grow" data-close>Nanti dulu</button><a href="#/subscribe" class="btn btn-gold grow" data-close>Naik taraf</a></div>`);
 }

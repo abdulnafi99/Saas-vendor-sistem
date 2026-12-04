@@ -88,13 +88,17 @@ service cloud.firestore {
 
       // Business data: owner only; nothing can be written while the account is locked
       match /{sub}/{docId} {
-        allow read: if isOwner(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta'];
-        allow update, delete: if isOwner(bizId) && canWrite(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta'];
+        allow read: if isOwner(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta', 'sales'];
+        allow update, delete: if isOwner(bizId) && canWrite(bizId) && sub in ['vendors', 'products', 'deliveries', 'payments', 'meta', 'sales'];
         allow create: if isOwner(bizId) && canWrite(bizId) && sub in ['products', 'payments', 'meta'];
       }
       // Creating vendors and deliveries counts against the plan limits
       match /vendors/{vendorId} {
         allow create: if isOwner(bizId) && canWrite(bizId) && vendorQuotaOk(bizId);
+      }
+      // POS sales are a Pro feature
+      match /sales/{saleId} {
+        allow create: if isOwner(bizId) && canWrite(bizId) && isPro(bizId);
       }
       match /deliveries/{deliveryId} {
         allow create: if isOwner(bizId) && canWrite(bizId) && deliveryQuotaOk(bizId);

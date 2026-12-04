@@ -1,5 +1,5 @@
 import { state, shell, esc, rm, int, pct, icon, fmtDate, loading, num, monthRange, thisMonth, downloadCSV, toDate, isPro, requirePro, proLock } from "../ui.js";
-import { getDeliveriesBetween, getPaymentsBetween, getVendors, outstanding } from "../data.js";
+import { getDeliveriesBetween, getPaymentsBetween, getVendors, getSalesBetween, outstanding } from "../data.js";
 import { methodLabel } from "./vendors.js";
 
 let month = thisMonth();
@@ -9,7 +9,13 @@ export default async function reports(root) {
   const pro = isPro();
   if (!pro) month = thisMonth(); // free plan: current month only
   const { start, end, label } = monthRange(month);
-  const [dels, pays, vendors] = await Promise.all([getDeliveriesBetween(start, end), getPaymentsBetween(start, end), getVendors()]);
+  const [dels, pays, vendors, sales] = await Promise.all([
+    getDeliveriesBetween(start, end), getPaymentsBetween(start, end), getVendors(),
+    pro ? getSalesBetween(start, end).catch(() => []) : Promise.resolve([])
+  ]);
+  const posRev = sales.reduce((a, s) => a + num(s.total), 0);
+  const posCost = sales.reduce((a, s) => a + num(s.cost), 0);
+  const posCash = sales.filter((s) => s.method === "tunai").reduce((a, s) => a + num(s.total), 0);
 
   let rev = 0, cogs = 0, loss = 0, units = 0, sold = 0, returned = 0;
   const byVendor = {}, byProduct = {};
@@ -60,6 +66,13 @@ export default async function reports(root) {
     ${pro ? "" : `<a href="#/subscribe" class="card teaser"><span class="row between"><b>Laporan bulan-bulan lepas &amp; eksport</b>${proLock()}</span><span class="muted small">Pelan Percuma menunjukkan bulan semasa sahaja. Naik taraf untuk lihat sejarah dan muat turun CSV / PDF.</span></a>`}
     <p class="hint">Untung hanya dikira dari unit yang <b>sudah dikira terjual</b>. Hantaran yang belum dikutip tidak dimasukkan.</p>
 
+    ${pro ? `<section class="card stack-xs">
+      <div class="row between"><h2 class="h2">Jualan POS</h2><button type="button" class="btn btn-ghost btn-sm no-print" data-csv="pos">${icon("download", 16)} CSV</button></div>
+      <div class="row between small"><span>Hasil jualan POS (${sales.length} transaksi)</span><b>${rm(posRev)}</b></div>
+      <div class="row between small"><span>Kos barang</span><b>−${rm(posCost)}</b></div>
+      <div class="row between"><span class="strong">Untung POS</span><b class="lg good">${rm(posRev - posCost)}</b></div>
+      <div class="row between small muted"><span>Tunai ${rm(posCash)} · QR ${rm(posRev - posCash)}</span></div>
+    </section>` : ""}
     ${table("Prestasi vendor", ["Vendor", "Dihantar", "Terjual", "Pulang", "% laku", "Jualan", "Untung bersih"],
       vendorRows.map((r) => [r.name, int(r.sent), int(r.sold), int(r.returned), pct(r.sold, r.sold + r.returned) + "%", rm(r.due), rm(r.net)]), "vendor")}
     ${table("Prestasi produk", ["Produk", "Dihantar", "Terjual", "Pulang", "% laku", "Hasil", "Untung bersih"],
@@ -78,6 +91,7 @@ export default async function reports(root) {
     stok: () => downloadCSV(file("stok"), [["No.", "Tarikh", "Vendor", "Produk", "Hantar", "Baki", "Terjual", "Harga (RM)", "Kos (RM)"],
       ...dels.flatMap((d) => d.items.map((i) => [d.code, dateStr(d.deliveredAt), d.vendorName, i.name, i.qty, d.settlement ? i.left : "", d.settlement ? i.qty - i.left : "", num(i.price).toFixed(2), num(i.cost).toFixed(2)]))]),
     bayaran: () => downloadCSV(file("bayaran"), [["Tarikh", "Vendor", "Kaedah", "Jumlah (RM)", "Nota"], ...pays.map((p) => [dateStr(p.date), p.vendorName, methodLabel(p.method), num(p.amount).toFixed(2), p.note || ""])]),
+    pos: () => downloadCSV(file("pos"), [["No.", "Tarikh", "Produk", "Unit", "Jumlah (RM)", "Kos (RM)", "Kaedah"], ...sales.map((s) => [s.code, dateStr(s.createdAt), s.items.map((i) => `${i.name} x${i.qty}`).join("; "), s.units, num(s.total).toFixed(2), num(s.cost).toFixed(2), s.method === "qr" ? "QR" : "Tunai"])]),
     tunggakan: () => downloadCSV(file("tunggakan"), [["Vendor", "Telefon", "Jumlah jualan (RM)", "Sudah dibayar (RM)", "Tertunggak (RM)"], ...owing.map((v) => [v.name, v.phone || "", num(v.totalDue).toFixed(2), num(v.totalPaid).toFixed(2), outstanding(v).toFixed(2)])])
   };
   root.querySelectorAll("[data-csv]").forEach((b) => b.addEventListener("click", () => { if (requirePro("Eksport CSV")) csv[b.dataset.csv](); }));

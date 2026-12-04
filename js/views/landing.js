@@ -144,7 +144,7 @@ export async function landing(root) {
             <ul class="lp-ticks">
               ${tick(`${LIMITS.vendors} vendor`)}${tick(`${LIMITS.products} produk`)}${tick(`${LIMITS.deliveriesPerMonth} hantaran sebulan`)}
               ${tick("Dashboard & laporan bulan semasa")}${tick("Resit WhatsApp")}
-              ${tick("Laporan bulan lepas & eksport", false)}
+              ${tick("Laporan bulan lepas & eksport", false)}${tick("Sistem POS tunai & QR", false)}
             </ul>
             <a href="#/register" class="btn btn-ghost btn-block">Daftar percuma</a>
           </div>
@@ -155,7 +155,7 @@ export async function landing(root) {
             <ul class="lp-ticks">
               ${tick("Vendor, produk & hantaran tanpa had")}${tick("Laporan bulan lepas + CSV / PDF")}
               ${tick("Resit tanpa jenama MY VENDOR")}${tick("Penyata WhatsApp ke semua vendor")}
-              ${tick("Senarai perlu kutip & tertunggak")}
+              ${tick("Senarai perlu kutip & tertunggak")}${tick("Sistem POS — bayaran tunai & QR")}
             </ul>
             <a href="#/register" class="btn btn-gold btn-block">Cuba Pro ${TRIAL_DAYS} hari</a>
             <span class="lp-pay">Bayar melalui Touch 'n Go eWallet atau DuitNow QR</span>
