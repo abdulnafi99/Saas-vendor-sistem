@@ -237,11 +237,13 @@ export async function getSalesBetween(start, end) {
 }
 
 // ---------- subscription payments (top-level, reviewed by admin) ----------
-export async function submitSubPayment({ method, ref }) {
+export async function submitSubPayment({ method, ref, plan = "pro" }) {
   const b = state.biz;
+  const amount = { pro: 20, pro_pos: 30, pos: 10 }[plan];
+  if (!amount) throw new Error("Pakej tidak sah.");
   await addDoc(collection(db, "subPayments"), {
     bizId: uid(), bizName: b.name, refCode: b.refCode, email: b.email,
-    method, ref: ref.trim(), amount: 20, status: "pending", createdAt: serverTimestamp()
+    method, ref: ref.trim(), plan, amount, status: "pending", createdAt: serverTimestamp()
   });
 }
 export async function myPendingSubPayment() {

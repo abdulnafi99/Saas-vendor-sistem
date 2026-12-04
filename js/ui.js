@@ -203,6 +203,12 @@ window.addEventListener("hashchange", () => setOpen(false));
 // ---------- plans: Percubaan (14 hari Pro) → Percuma, atau Pro berbayar ----------
 export const PRICE = 20;
 export const TRIAL_DAYS = 14;
+export const POS_PRICE = 10; // POS add-on, on top of Pro
+export const PLANS = {
+  pro: { label: "Pro", amount: PRICE, pro: true, pos: false },
+  pro_pos: { label: "Pro + POS", amount: PRICE + POS_PRICE, pro: true, pos: true },
+  pos: { label: "Add-on POS", amount: POS_PRICE, pro: false, pos: true }
+};
 export const LIMITS = { vendors: 3, products: 10, deliveriesPerMonth: 30 };
 
 // Month counter key in UTC (matches request.time in firestore.rules), e.g. 202612
@@ -221,6 +227,35 @@ export function planInfo(b = state.biz) {
   return { tier: "free", isPro: false, canWrite: true, paidUntil, trialEnds, daysLeft: 0 };
 }
 export const isPro = (b = state.biz) => planInfo(b).isPro;
+
+// POS add-on: needs Pro plus a paid add-on (posUntil), or the 14-day trial (POS included)
+export function posInfo(b = state.biz) {
+  const p = planInfo(b);
+  const now = new Date();
+  const posUntil = toDate(b && b.posUntil);
+  const days = (d) => Math.max(0, Math.ceil((d - now) / 86400000));
+  if (!p.isPro) return { has: false, need: "pro", posUntil };
+  if (posUntil && posUntil > now) return { has: true, posUntil, daysLeft: days(posUntil) };
+  if (p.trialEnds && p.trialEnds > now) return { has: true, trial: true, posUntil, daysLeft: days(p.trialEnds) };
+  return { has: false, need: "addon", posUntil };
+}
+export const hasPos = (b = state.biz) => posInfo(b).has;
+
+export function posUpsell() {
+  const need = posInfo().need;
+  modal(`
+    <span class="pro-badge">POS</span>
+    <h2 class="card-title">${need === "pro" ? "Pro + Add-on POS" : "Tambah Add-on POS"}</h2>
+    <p class="modal-text">${need === "pro"
+      ? `Sistem POS ialah add-on untuk pengguna Pro. Ambil Pro ${rm(PRICE)} + POS ${rm(POS_PRICE)} = <b>${rm(PRICE + POS_PRICE)} sebulan</b>.`
+      : `Anda sudah Pro. Tambah POS dengan <b>${rm(POS_PRICE)} sebulan</b> sahaja.`}</p>
+    <ul class="ticks">
+      <li>Jual terus di gerai, bazar atau kedai</li>
+      <li>Bayaran tunai (baki dikira) &amp; QR DuitNow / TNG</li>
+      <li>Resit &amp; jualan harian masuk ke laporan</li>
+    </ul>
+    <div class="row gap"><button type="button" class="btn btn-ghost grow" data-close>Nanti dulu</button><a href="#/subscribe/pos" class="btn btn-gold grow" data-close>${need === "pro" ? "Ambil Pro + POS" : "Tambah POS"}</a></div>`);
+}
 export const planLabel = (t) => ({ pro: "Pro", trial: "Percubaan Pro", free: "Percuma", locked: "Dikunci" }[t] || "—");
 
 export function usage(b = state.biz) {
@@ -265,7 +300,7 @@ export function upgradeModal(reason) {
       <li>Resit &amp; penyata tanpa jenama MY VENDOR</li>
       <li>Penyata WhatsApp ke semua vendor sekali gus</li>
       <li>Senarai peringatan: perlu dikutip &amp; tertunggak</li>
-      <li>Sistem POS — jual terus dengan bayaran tunai &amp; QR</li>
+      <li>Boleh tambah Add-on POS (+${rm(POS_PRICE)}) — jual terus, tunai &amp; QR</li>
     </ul>
     <div class="row gap"><button type="button" class="btn btn-ghost grow" data-close>Nanti dulu</button><a href="#/subscribe" class="btn btn-gold grow" data-close>Naik taraf</a></div>`);
 }

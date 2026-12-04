@@ -7,7 +7,8 @@ rules_version = '2';
 //   Limits are checked against counters in businesses/{uid}.stats, which the owner
 //   can only move upwards, and which must change in the same write as the new doc.
 // - A locked business cannot write anything.
-// - The owner can never set their own subscription fields (activeUntil, status, plan, lastPaidAt).
+// - POS is an add-on (RM10): Pro + posUntil in the future, or the trial.
+// - The owner can never set their own subscription fields (activeUntil, posUntil, status, plan, lastPaidAt).
 // - Admins (a doc at admins/{uid}, created by hand in the console) manage subscriptions
 //   but cannot read a business's vendors, products, deliveries or payments.
 service cloud.firestore {
@@ -25,6 +26,13 @@ service cloud.firestore {
       let b = biz(bizId);
       return (b.get('activeUntil', null) != null && b.activeUntil > request.time)
         || (b.get('createdAt', null) != null && b.createdAt + duration.value(14, 'd') > request.time);
+    }
+    // POS add-on: Pro plus a paid add-on, or still inside the 14-day trial
+    function hasPos(bizId) {
+      let b = biz(bizId);
+      return isPro(bizId)
+        && ((b.get('posUntil', null) != null && b.posUntil > request.time)
+          || (b.get('createdAt', null) != null && b.createdAt + duration.value(14, 'd') > request.time));
     }
     function monthKey() { return request.time.year() * 100 + request.time.month(); }
 
@@ -75,12 +83,13 @@ service cloud.firestore {
         && request.resource.data.get('stats', {}).get('monthDeliveries', 0) == 0
         && request.resource.data.name is string && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 120
-        && !('lastPaidAt' in request.resource.data);
+        && !('lastPaidAt' in request.resource.data)
+        && !('posUntil' in request.resource.data);
 
       // Owner may edit profile + usage counters, but never subscription fields
       allow update: if (isOwner(bizId)
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['activeUntil', 'status', 'plan', 'lastPaidAt', 'refCode', 'createdAt'])
+              .hasAny(['activeUntil', 'posUntil', 'status', 'plan', 'lastPaidAt', 'refCode', 'createdAt'])
           && statsOk())
         || isAdmin();
 
@@ -96,9 +105,9 @@ service cloud.firestore {
       match /vendors/{vendorId} {
         allow create: if isOwner(bizId) && canWrite(bizId) && vendorQuotaOk(bizId);
       }
-      // POS sales are a Pro feature
+      // POS sales need Pro + the POS add-on (or the trial)
       match /sales/{saleId} {
-        allow create: if isOwner(bizId) && canWrite(bizId) && isPro(bizId);
+        allow create: if isOwner(bizId) && canWrite(bizId) && hasPos(bizId);
       }
       match /deliveries/{deliveryId} {
         allow create: if isOwner(bizId) && canWrite(bizId) && deliveryQuotaOk(bizId);
@@ -111,7 +120,9 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.bizId == request.auth.uid
         && request.resource.data.status == 'pending'
-        && request.resource.data.amount == 20
+        && ((request.resource.data.get('plan', 'pro') == 'pro' && request.resource.data.amount == 20)
+          || (request.resource.data.get('plan', 'pro') == 'pro_pos' && request.resource.data.amount == 30)
+          || (request.resource.data.get('plan', 'pro') == 'pos' && request.resource.data.amount == 10))
         && request.resource.data.ref is string
         && request.resource.data.ref.size() >= 4 && request.resource.data.ref.size() <= 60
         && exists(/databases/$(database)/documents/businesses/$(request.auth.uid));

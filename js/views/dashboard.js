@@ -1,4 +1,4 @@
-import { state, shell, esc, rm, int, pct, icon, fmtDate, toDate, monthRange, thisMonth, loading, num, initials, isPro, proLock, upgradeModal } from "../ui.js";
+import { state, shell, esc, rm, int, pct, icon, fmtDate, toDate, monthRange, thisMonth, loading, num, initials, isPro, hasPos, proLock, upgradeModal } from "../ui.js";
 import { getVendors, getDeliveriesBetween, getOpenDeliveries, getSalesBetween, outstanding } from "../data.js";
 
 let filter = { month: thisMonth(), vendor: "" };
@@ -76,7 +76,7 @@ export default async function dashboard(root) {
       <div class="stat"><span class="label">Masih di kedai</span><b data-count="${openUnits}" data-fmt="int">${int(openUnits)}</b><span class="muted small">belum dikira</span></div>
       <div class="stat"><span class="label">Jualan</span><b data-count="${sales}" data-fmt="rm">${rm(sales)}</b><span class="muted small">hasil dari unit terjual</span></div>
       <div class="stat"><span class="label">Untung bersih</span><b class="${gross - loss >= 0 ? "good" : "bad"}" data-count="${gross - loss}" data-fmt="rm">${rm(gross - loss)}</b><span class="muted small">untung kasar ${rm(gross)} − rugi ${rm(loss)}</span></div>
-      ${pro ? `<a href="#/pos" class="stat stat-gold span-2 stat-link"><span class="label">${icon("pos", 14)} Jualan POS bulan ini</span><b data-count="${posTotal}" data-fmt="rm">${rm(posTotal)}</b><span class="small">${posSales.length} transaksi tunai &amp; QR</span></a>` : ""}
+      ${hasPos() || posSales.length ? `<a href="#/pos" class="stat stat-gold span-2 stat-link"><span class="label">${icon("pos", 14)} Jualan POS bulan ini</span><b data-count="${posTotal}" data-fmt="rm">${rm(posTotal)}</b><span class="small">${posSales.length} transaksi tunai &amp; QR</span></a>` : ""}
       <div class="stat stat-dark span-2"><span class="label">Tertunggak (semua masa)</span><b data-count="${owed}" data-fmt="rm">${rm(owed)}</b><span class="small">${owingCount} vendor belum bayar penuh</span></div>
     </section>
 

@@ -1,11 +1,11 @@
 // POS (Pro): sell directly to walk-in customers, pay by cash or QR.
-import { state, shell, esc, rm, int, icon, loading, num, toast, modal, busy, authError, empty, isPro, upgradeModal, proLock, fmtDate, PRICE } from "../ui.js";
+import { state, shell, esc, rm, int, icon, loading, num, toast, modal, busy, authError, empty, hasPos, posInfo, posUpsell, proLock, fmtDate, PRICE, POS_PRICE } from "../ui.js";
 import { getProducts, createSale, getSalesBetween } from "../data.js";
 
 let cart = {}; // productId -> qty (kept while moving between screens)
 
 export default async function pos(root) {
-  if (!isPro()) return teaser(root);
+  if (!hasPos()) return teaser(root);
   root.innerHTML = shell({ title: "POS", sub: "Jualan terus", tab: "pos", body: loading() });
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const end = new Date(start.getTime() + 86400000);
@@ -167,7 +167,7 @@ function receipt(s, onDone) {
 function teaser(root) {
   root.innerHTML = shell({ title: "POS", sub: "Jualan terus", tab: "pos", body: `
     <section class="card stack center pos-teaser">
-      <span class="pro-badge">PRO</span>
+      <span class="pro-badge">ADD-ON POS</span>
       <span class="ok-badge gold-soft">${icon("pos", 30, "#1F3D2B")}</span>
       <h2 class="card-title">Sistem POS untuk jualan terus</h2>
       <p class="modal-text">Jual di gerai, bazar atau kedai sendiri. Tekan produk, terima bayaran <b>tunai</b> (baki dikira automatik) atau <b>QR</b>, dan semua jualan masuk ke laporan.</p>
@@ -177,7 +177,10 @@ function teaser(root) {
         <li>QR: papar QR DuitNow / TNG kedai anda</li>
         <li>Resit &amp; ringkasan jualan harian</li>
       </ul>
-      <button type="button" class="btn btn-gold btn-block" id="up">Naik taraf ke Pro ${rm(PRICE)} ${proLock()}</button>
+      ${posInfo().need === "pro"
+        ? `<p class="muted small">POS ialah add-on untuk Pro: ${rm(PRICE)} + ${rm(POS_PRICE)} = <b>${rm(PRICE + POS_PRICE)} sebulan</b></p>
+           <a href="#/subscribe/pos" class="btn btn-gold btn-block">Ambil Pro + POS ${rm(PRICE + POS_PRICE)}</a>`
+        : `<p class="muted small">Anda sudah Pro. Tambah POS dengan ${rm(POS_PRICE)} sebulan sahaja.</p>
+           <a href="#/subscribe/pos" class="btn btn-gold btn-block">Tambah POS ${rm(POS_PRICE)} sebulan</a>`}
     </section>` });
-  root.querySelector("#up").addEventListener("click", () => upgradeModal("Sistem POS"));
 }

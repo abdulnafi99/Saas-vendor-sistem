@@ -1,5 +1,5 @@
 import { auth, signOut, updatePassword } from "../firebase.js";
-import { state, shell, esc, rm, icon, fmtDate, toDate, loading, toast, busy, authError, formData, modal, downloadCSV, num, planInfo, planLabel, usage, LIMITS, PRICE, TRIAL_DAYS, requirePro } from "../ui.js";
+import { state, shell, esc, rm, icon, fmtDate, toDate, loading, toast, busy, authError, formData, modal, downloadCSV, num, planInfo, planLabel, usage, LIMITS, PRICE, TRIAL_DAYS, requirePro, POS_PRICE, PLANS, posInfo, hasPos, posUpsell } from "../ui.js";
 import { updateBusinessProfile, submitSubPayment, myPendingSubPayment, getVendors, getProducts, outstanding } from "../data.js";
 
 // Payment details for the RM20 subscription
@@ -25,7 +25,20 @@ function subCard() {
     <div class="small">${esc(line)}</div>
     <div class="meter meter-gold"><span style="width:${Math.max(width, 3)}%"></span></div>
     ${p.tier === "locked" ? "" : `<a href="#/subscribe" class="btn btn-gold btn-block">${cta}</a>`}
+    ${p.tier === "locked" ? "" : posLine()}
   </section>`;
+}
+
+function posLine() {
+  const x = posInfo();
+  const txt = x.has
+    ? (x.trial && !(x.posUntil && x.posUntil > new Date()) ? `Termasuk dalam percubaan · ${x.daysLeft} hari lagi` : `Aktif hingga ${fmtDate(x.posUntil)} · ${x.daysLeft} hari lagi`)
+    : x.need === "pro" ? `Perlu Pro · +${rm(POS_PRICE)} sebulan` : `Belum aktif · +${rm(POS_PRICE)} sebulan`;
+  return `<a href="#/subscribe/pos" class="addon-row">
+      <span class="addon-ico">${icon("pos", 18, "#1F3D2B")}</span>
+      <span class="grow"><b class="block">Add-on POS</b><span class="small">${esc(txt)}</span></span>
+      <span class="pill ${x.has ? "pill-light" : "pill-gold"}">${x.has ? "Aktif" : "Tambah"}</span>
+    </a>`;
 }
 
 export async function settings(root) {
@@ -95,7 +108,7 @@ export async function settings(root) {
   });
 
   root.querySelector("#posqr").addEventListener("click", () => {
-    if (!requirePro("QR bayaran POS")) return;
+    if (!hasPos()) return posUpsell();
     modal(`
       <h2 class="card-title">QR bayaran POS</h2>
       <p class="modal-text">Muat naik gambar QR DuitNow / TNG kedai anda. Ia dipaparkan kepada pelanggan bila mereka pilih bayar QR di POS.</p>
@@ -130,15 +143,23 @@ export async function settings(root) {
   root.querySelector("#out").addEventListener("click", () => signOut(auth));
 }
 
-export async function subscribe(root) {
+export async function subscribe(root, params = []) {
   const b = state.biz || {};
   const plan = planInfo();
+  const pos = posInfo();
+  const paidPro = plan.tier === "pro";
+  // Packages on offer: POS-only top-up is for paid Pro accounts
+  const choices = paidPro ? ["pro", "pro_pos", "pos"] : ["pro", "pro_pos"];
+  let pick = params[0] === "pos" ? (paidPro ? "pos" : "pro_pos") : "pro";
   root.innerHTML = shell({ title: plan.tier === "pro" ? "Bayar langganan" : "Naik taraf ke Pro", tab: "settings", back: "#/settings", body: loading() });
   let pending = null;
   try { pending = await myPendingSubPayment(); } catch (e) { console.error(e); }
   const until = toDate(b.activeUntil);
-  const base = until && until > new Date() ? until : new Date();
-  const next = new Date(base.getTime() + 30 * 86400000);
+  const plus30 = (d) => { const base = d && d > new Date() ? d : new Date(); return new Date(base.getTime() + 30 * 86400000); };
+  const next = plus30(until);
+  const nextPos = plus30(pos.posUntil);
+  const pkgNote = (k) => k === "pos" ? `POS 30 hari · aktif hingga ${fmtDate(nextPos)}` : k === "pro_pos" ? `Pro + POS 30 hari · aktif hingga ${fmtDate(next)}` : `Pro 30 hari · aktif hingga ${fmtDate(next)}`;
+  const pkgDesc = { pro: "Semua ciri Pro, tanpa POS", pro_pos: "Semua ciri Pro + sistem POS tunai & QR", pos: "Tambah POS pada Pro anda" };
 
   const row = (label, free, pro) => `<tr><td>${label}</td><td class="num">${free}</td><td class="num strong forest">${pro}</td></tr>`;
   root.querySelector(".content").innerHTML = `
@@ -156,15 +177,27 @@ export async function subscribe(root) {
           ${row("Resit tanpa jenama MY VENDOR", "—", "✓")}
           ${row("Penyata WhatsApp ke semua vendor", "—", "✓")}
           ${row("Senarai perlu dikutip &amp; tertunggak", "—", "✓")}
-          ${row("Sistem POS (tunai &amp; QR)", "—", "✓")}
+          ${row("Sistem POS (tunai &amp; QR)", "—", `Add-on +${rm(POS_PRICE)}`)}
         </tbody>
       </table></div>
       <p class="hint">Data anda kekal walaupun turun ke Percuma.</p>
     </section>`}
+    <h2 class="h2">Pilih pakej</h2>
+    <div class="pkgs" role="radiogroup" aria-label="Pakej">
+      ${choices.map((k) => `
+        <label class="pkg">
+          <input type="radio" name="pkg" value="${k}" ${k === pick ? "checked" : ""}>
+          <span class="pkg-body">
+            <span class="row between"><b>${PLANS[k].label}</b><b class="pkg-price">${rm(PLANS[k].amount)}<span class="tiny">/bulan</span></b></span>
+            <span class="muted small">${pkgDesc[k]}</span>
+            ${k === "pro_pos" ? `<span class="pkg-tag">${rm(PRICE)} + POS ${rm(POS_PRICE)}</span>` : ""}
+          </span>
+        </label>`).join("")}
+    </div>
     <section class="card card-dark stack-xs sub-card">
       <span class="gold strong small">Jumlah perlu dibayar</span>
-      <b class="xxl">${rm(PAY.amount)}</b>
-      <span class="small">Pro 30 hari · aktif hingga ${fmtDate(next)} selepas disahkan</span>
+      <b class="xxl" id="pay-amt">${rm(PLANS[pick].amount)}</b>
+      <span class="small" id="pay-note">${pkgNote(pick)} selepas disahkan</span>
       <div class="refbox">
         <span class="grow small">Tulis kod ini di ruangan nota / rujukan bayaran<b class="block code">${esc(b.refCode || "")}</b></span>
         <button type="button" class="btn btn-gold btn-sm" id="copy">Salin</button>
@@ -174,12 +207,12 @@ export async function subscribe(root) {
     ${pending ? `
       <section class="result result-warn stack-xs" role="status">
         <b>${icon("clock", 18)} Menunggu semakan admin</b>
-        <span class="small">Bayaran ${esc(methodName(pending.method))} (ruj. ${esc(pending.ref)}) dihantar ${fmtDate(pending.createdAt, true)}. ${plan.tier === "pro" ? `Pro anda kekal aktif hingga ${fmtDate(until)}.` : "Pro akan diaktifkan sebaik bayaran disahkan."}</span>
+        <span class="small">${esc((PLANS[pending.plan || "pro"] || PLANS.pro).label)} ${rm(pending.amount || PRICE)} · ${esc(methodName(pending.method))} (ruj. ${esc(pending.ref)}) dihantar ${fmtDate(pending.createdAt, true)}. ${plan.tier === "pro" ? `Pro anda kekal aktif hingga ${fmtDate(until)}.` : "Pro akan diaktifkan sebaik bayaran disahkan."}</span>
       </section>` : ""}
 
     <h2 class="h2">1. Bayar guna salah satu cara</h2>
     <section class="card stack-sm">
-      <div><b class="block">Touch 'n Go eWallet</b><span class="muted small">Buka app TNG terus dari telefon ini dan bayar ${rm(PAY.amount)}</span></div>
+      <div><b class="block">Touch 'n Go eWallet</b><span class="muted small">Buka app TNG terus dari telefon ini dan bayar <b class="pay-amt2">${rm(PLANS[pick].amount)}</b></span></div>
       <a class="btn btn-primary btn-block" href="${PAY.tngLink}" target="_blank" rel="noopener">Bayar dengan TNG eWallet ${icon("ext", 16, "#E3CB8A")}</a>
     </section>
     <section class="card stack-sm center">
@@ -201,6 +234,12 @@ export async function subscribe(root) {
     </form>
     `;
 
+  root.querySelectorAll('[name="pkg"]').forEach((r) => r.addEventListener("change", () => {
+    pick = r.value;
+    root.querySelector("#pay-amt").textContent = rm(PLANS[pick].amount);
+    root.querySelector("#pay-note").textContent = pkgNote(pick) + " selepas disahkan";
+    root.querySelector(".pay-amt2").textContent = rm(PLANS[pick].amount);
+  }));
   root.querySelector("#copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(b.refCode || ""); toast("Kod disalin."); } catch { toast("Salin kod secara manual: " + b.refCode, "warn"); }
   });
@@ -211,7 +250,7 @@ export async function subscribe(root) {
     if (!d.ref || d.ref.trim().length < 4) return toast("Masukkan no. rujukan transaksi.", "bad");
     const btn = e.target.querySelector("[type=submit]");
     busy(btn, true, "Menghantar…");
-    try { await submitSubPayment({ method: d.method, ref: d.ref }); toast("Dihantar. Admin akan semak dan aktifkan Pro untuk anda."); subscribe(root); }
+    try { await submitSubPayment({ method: d.method, ref: d.ref, plan: pick }); toast(`Dihantar. Admin akan semak dan aktifkan ${PLANS[pick].label} untuk anda.`); subscribe(root); }
     catch (err) { toast(authError(err), "bad"); busy(btn, false); }
   });
 }

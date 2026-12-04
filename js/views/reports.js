@@ -1,4 +1,4 @@
-import { state, shell, esc, rm, int, pct, icon, fmtDate, loading, num, monthRange, thisMonth, downloadCSV, toDate, isPro, requirePro, proLock } from "../ui.js";
+import { state, shell, esc, rm, int, pct, icon, fmtDate, loading, num, monthRange, thisMonth, downloadCSV, toDate, isPro, hasPos, requirePro, proLock } from "../ui.js";
 import { getDeliveriesBetween, getPaymentsBetween, getVendors, getSalesBetween, outstanding } from "../data.js";
 import { methodLabel } from "./vendors.js";
 
@@ -66,7 +66,7 @@ export default async function reports(root) {
     ${pro ? "" : `<a href="#/subscribe" class="card teaser"><span class="row between"><b>Laporan bulan-bulan lepas &amp; eksport</b>${proLock()}</span><span class="muted small">Pelan Percuma menunjukkan bulan semasa sahaja. Naik taraf untuk lihat sejarah dan muat turun CSV / PDF.</span></a>`}
     <p class="hint">Untung hanya dikira dari unit yang <b>sudah dikira terjual</b>. Hantaran yang belum dikutip tidak dimasukkan.</p>
 
-    ${pro ? `<section class="card stack-xs">
+    ${hasPos() || sales.length ? `<section class="card stack-xs">
       <div class="row between"><h2 class="h2">Jualan POS</h2><button type="button" class="btn btn-ghost btn-sm no-print" data-csv="pos">${icon("download", 16)} CSV</button></div>
       <div class="row between small"><span>Hasil jualan POS (${sales.length} transaksi)</span><b>${rm(posRev)}</b></div>
       <div class="row between small"><span>Kos barang</span><b>−${rm(posCost)}</b></div>

@@ -614,3 +614,20 @@ code { background: var(--sand); padding: 1px 6px; border-radius: 6px; font-size:
   .nav-collapsed .side-biz .nav-label, .nav-collapsed .side .brand-name { width: 0; overflow: hidden; }
   .side-biz .avatar { flex: none; }
 }
+
+/* ---------- packages & POS add-on ---------- */
+.pkgs { display: grid; gap: 10px; }
+.pkg { display: block; cursor: pointer; }
+.pkg input { position: absolute; opacity: 0; pointer-events: none; }
+.pkg-body { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 18px; background: #fff; border: 2px solid var(--line, #E6E2D6);
+  transition: border-color .25s var(--ease), box-shadow .25s var(--ease), transform .2s var(--ease); }
+.pkg:hover .pkg-body { transform: translateY(-1px); }
+.pkg input:checked + .pkg-body { border-color: var(--gold); box-shadow: 0 10px 26px rgba(201,164,76,.22); background: #FFFDF6; }
+.pkg input:focus-visible + .pkg-body { outline: 3px solid var(--gold-lt); outline-offset: 2px; }
+.pkg-price { color: var(--forest); font-size: 18px; }
+.pkg-tag { align-self: flex-start; font-size: 11.5px; font-weight: 700; color: var(--forest); background: var(--gold-lt); padding: 3px 10px; border-radius: 99px; }
+.addon-row { display: flex; align-items: center; gap: 12px; margin-top: 6px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.08); color: var(--cream); text-decoration: none; }
+.addon-row:hover { background: rgba(255,255,255,.14); }
+.addon-ico { width: 36px; height: 36px; border-radius: 12px; background: var(--gold-lt); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.pill-gold { background: var(--gold); color: var(--forest); }
+.self-start { align-self: flex-start; }
