@@ -202,12 +202,48 @@ export async function getPaymentsBetween(start, end) {
 
 export const outstanding = (v) => Math.max(0, num(v.totalDue) - num(v.totalPaid));
 
+// ---------- POS sales (Pro) ----------
+// items: [{ productId, name, qty, cost, price }]; method: "tunai" | "qr"
+export async function createSale({ items, method, cash }) {
+  const counterRef = bizSub(uid(), "meta", "counters");
+  const ref = doc(bizCol(uid(), "sales"));
+  const clean = items.filter((i) => num(i.qty) > 0).map((i) => ({
+    productId: i.productId, name: i.name, qty: num(i.qty), cost: num(i.cost), price: num(i.price)
+  }));
+  const total = clean.reduce((a, i) => a + i.qty * i.price, 0);
+  const cost = clean.reduce((a, i) => a + i.qty * i.cost, 0);
+  const paid = method === "tunai" ? num(cash) : total;
+  let code = "";
+  await runTransaction(db, async (tx) => {
+    const c = await tx.get(counterRef);
+    const seq = (c.exists() ? num(c.data().sale) : 1000) + 1;
+    code = "POS-" + seq;
+    tx.set(counterRef, { sale: seq }, { merge: true });
+    tx.set(ref, {
+      code, items: clean, total, cost, profit: total - cost, method,
+      cash: paid, change: Math.max(0, paid - total),
+      units: clean.reduce((a, i) => a + i.qty, 0), createdAt: serverTimestamp()
+    });
+  });
+  return { id: ref.id, code, items: clean, total, cost, method, cash: paid, change: Math.max(0, paid - total), createdAt: new Date() };
+}
+
+export async function getSalesBetween(start, end) {
+  const q = query(bizCol(uid(), "sales"),
+    where("createdAt", ">=", Timestamp.fromDate(start)),
+    where("createdAt", "<", Timestamp.fromDate(end)),
+    orderBy("createdAt", "desc"));
+  return list(await getDocs(q));
+}
+
 // ---------- subscription payments (top-level, reviewed by admin) ----------
-export async function submitSubPayment({ method, ref }) {
+export async function submitSubPayment({ method, ref, plan = "pro" }) {
   const b = state.biz;
+  const amount = { pro: 20, pro_pos: 30, pos: 10 }[plan];
+  if (!amount) throw new Error("Pakej tidak sah.");
   await addDoc(collection(db, "subPayments"), {
     bizId: uid(), bizName: b.name, refCode: b.refCode, email: b.email,
-    method, ref: ref.trim(), amount: 20, status: "pending", createdAt: serverTimestamp()
+    method, ref: ref.trim(), plan, amount, status: "pending", createdAt: serverTimestamp()
   });
 }
 export async function myPendingSubPayment() {

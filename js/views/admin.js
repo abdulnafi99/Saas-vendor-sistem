@@ -1,7 +1,7 @@
 // Admin panel: subscription management only. Admins cannot read a business's
 // vendors, products, deliveries or payments (enforced in firestore.rules).
 import { auth, db, signOut, collection, getDocs, getDoc, doc, query, where, orderBy, writeBatch, updateDoc, Timestamp, serverTimestamp } from "../firebase.js";
-import { state, esc, rm, icon, fmtDate, toDate, loading, toast, authError, confirmBox, LOGO, initials, num, waLink, planInfo, PRICE as PLAN_PRICE } from "../ui.js";
+import { state, esc, rm, icon, fmtDate, toDate, loading, toast, authError, confirmBox, LOGO, initials, num, waLink, planInfo, posInfo, PLANS, POS_PRICE, PRICE as PLAN_PRICE } from "../ui.js";
 import { methodName } from "./settings.js";
 
 const PRICE = PLAN_PRICE;
@@ -26,22 +26,28 @@ function adminShell(active, body) {
 function bizStatus(b) {
   const p = planInfo(b);
   if (p.tier === "locked") return { label: "Dikunci", cls: "tag-bad" };
-  if (p.tier === "pro") return p.daysLeft <= 7 ? { label: `Pro · tamat ${p.daysLeft} hari lagi`, cls: "tag-warn" } : { label: "Pro", cls: "tag-ok" };
+  const pos = posInfo(b).has && !posInfo(b).trial ? " + POS" : "";
+  if (p.tier === "pro") return p.daysLeft <= 7 ? { label: `Pro${pos} · tamat ${p.daysLeft} hari lagi`, cls: "tag-warn" } : { label: `Pro${pos}`, cls: "tag-ok" };
   if (p.tier === "trial") return { label: `Percubaan · ${p.daysLeft} hari`, cls: "tag-gold" };
   return { label: toDate(b.activeUntil) ? "Percuma (Pro tamat)" : "Percuma", cls: "tag-neutral" };
 }
 
-// Add 30 days from the later of today or the current expiry
-async function extend(biz, subPaymentId) {
-  const until = toDate(biz.activeUntil);
-  const base = until && until > new Date() ? until : new Date();
-  const next = new Date(base.getTime() + 30 * 86400000);
+// Add 30 days from the later of today or the current expiry.
+// plan: "pro" extends Pro, "pos" extends the POS add-on, "pro_pos" extends both.
+const plus30 = (d) => { const base = d && d > new Date() ? d : new Date(); return new Date(base.getTime() + 30 * 86400000); };
+async function extend(biz, subPaymentId, plan = "pro") {
+  const k = PLANS[plan] || PLANS.pro;
+  const upd = { status: "active", lastPaidAt: serverTimestamp() };
+  let next = null;
+  if (k.pro) { next = plus30(toDate(biz.activeUntil)); upd.activeUntil = Timestamp.fromDate(next); }
+  if (k.pos) { const np = plus30(toDate(biz.posUntil)); upd.posUntil = Timestamp.fromDate(np); next = next || np; }
   const batch = writeBatch(db);
-  batch.update(doc(db, "businesses", biz.id), { activeUntil: Timestamp.fromDate(next), status: "active", lastPaidAt: serverTimestamp() });
+  batch.update(doc(db, "businesses", biz.id), upd);
   if (subPaymentId) batch.update(doc(db, "subPayments", subPaymentId), { status: "approved", reviewedAt: serverTimestamp(), reviewedBy: state.user.uid, newUntil: Timestamp.fromDate(next) });
   await batch.commit();
   return next;
 }
+const planName = (p) => (PLANS[p.plan || "pro"] || PLANS.pro).label;
 
 let filter = "";
 
@@ -59,6 +65,8 @@ export async function list(root) {
   const soon = biz.filter((b, i) => tiers[i].tier === "pro" && tiers[i].daysLeft <= 7);
   const trial = biz.filter((b, i) => tiers[i].tier === "trial");
   const free = biz.filter((b, i) => tiers[i].tier === "free");
+  const posPaid = biz.filter((b, i) => tiers[i].tier === "pro" && posInfo(b).has && !posInfo(b).trial);
+  const mrr = active.length * PRICE + posPaid.length * POS_PRICE;
 
   const draw = () => {
     const q = filter.toLowerCase();
@@ -69,7 +77,7 @@ export async function list(root) {
         <label class="search search-sm"><span class="sr">Cari bisnes</span>${icon("search", 18, "#6B726C")}<input id="q" type="search" placeholder="Cari bisnes, emel atau kod" value="${esc(filter)}"></label>
       </div>
       <section class="kpis">
-        <div class="stat stat-dark"><span class="label">Hasil bulanan (MRR)</span><b data-count="${active.length * PRICE}" data-fmt="rm">${rm(active.length * PRICE)}</b><span class="small">${active.length} bisnes × ${rm(PRICE)}</span></div>
+        <div class="stat stat-dark"><span class="label">Hasil bulanan (MRR)</span><b data-count="${mrr}" data-fmt="rm">${rm(mrr)}</b><span class="small">${active.length} Pro × ${rm(PRICE)} + ${posPaid.length} POS × ${rm(POS_PRICE)}</span></div>
         <div class="stat"><span class="label">Pro berbayar</span><b>${active.length}</b><span class="muted small">${soon.length} tamat dalam 7 hari</span></div>
         <div class="stat"><span class="label">Dalam percubaan</span><b class="warn">${trial.length}</b><span class="muted small">bakal pelanggan Pro</span></div>
         <div class="stat"><span class="label">Pelan Percuma</span><b>${free.length}</b><span class="muted small">daripada ${biz.length} berdaftar · ${biz.length ? Math.round((active.length / biz.length) * 100) : 0}% naik taraf</span></div>
@@ -97,6 +105,7 @@ export async function list(root) {
           ${pending.map((p) => `
             <div class="pending">
               <div class="row between"><b>${esc(p.bizName)}</b><b>${rm(p.amount || PRICE)}</b></div>
+              <span class="tag ${p.plan === "pos" || p.plan === "pro_pos" ? "tag-gold" : "tag-ok"} self-start">${esc(planName(p))}</span>
               <span class="muted small">${esc(methodName(p.method))} · Ruj. ${esc(p.ref)} · ${esc(p.refCode || "")}</span>
               <span class="muted tiny">${fmtDate(p.createdAt, true)}</span>
               <div class="row gap-sm">
@@ -119,7 +128,7 @@ export async function list(root) {
       const b = biz.find((x) => x.id === p.bizId);
       if (!b) return toast("Bisnes tidak dijumpai.", "bad");
       btn.disabled = true;
-      try { const n = await extend(b, p.id); toast(`Disahkan. ${b.name} aktif hingga ${fmtDate(n)}.`); list(root); }
+      try { const n = await extend(b, p.id, p.plan || "pro"); toast(`Disahkan. ${planName(p)} ${b.name} aktif hingga ${fmtDate(n)}.`); list(root); }
       catch (e) { toast(authError(e), "bad"); btn.disabled = false; }
     }));
     root.querySelectorAll("[data-rej]").forEach((btn) => btn.addEventListener("click", async () => {
@@ -151,11 +160,12 @@ export async function detail(root, [id]) {
       <span class="avatar avatar-lg">${esc(initials(b.name))}</span>
       <div class="grow">
         <div class="row gap-sm wrap"><h1 class="page-title">${esc(b.name)}</h1><span class="tag ${s.cls}">${esc(s.label)}</span></div>
-        <span class="muted small">Pro hingga ${fmtDate(b.activeUntil)} · Kod ${esc(b.refCode || "—")}</span>
+        <span class="muted small">Pro hingga ${fmtDate(b.activeUntil)} · POS hingga ${fmtDate(b.posUntil)} · Kod ${esc(b.refCode || "—")}</span>
       </div>
       <div class="row gap-sm wrap">
         <button type="button" class="btn btn-primary" id="ext">Beri Pro 30 hari</button>
-        <a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(waLink(b.phone, `Salam ${b.ownerName || ""}, ${toDate(b.activeUntil) ? "langganan MY VENDOR Pro untuk " + b.name + " tamat pada " + fmtDate(b.activeUntil) : b.name + " kini di pelan Percuma MY VENDOR"}. Naik taraf ke Pro RM20 sebulan di app (Tetapan > Naik taraf). Terima kasih!`))}">Hantar peringatan</a>
+        <button type="button" class="btn btn-gold" id="ext-pos">Beri POS 30 hari</button>
+        <a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(waLink(b.phone, `Salam ${b.ownerName || ""}, ${toDate(b.activeUntil) ? "langganan MY VENDOR Pro untuk " + b.name + " tamat pada " + fmtDate(b.activeUntil) : b.name + " kini di pelan Percuma MY VENDOR"}. Naik taraf ke Pro RM20 sebulan (tambah POS +RM10) di app (Tetapan > Naik taraf). Terima kasih!`))}">Hantar peringatan</a>
         <button type="button" class="btn btn-ghost bad" id="lock">${b.status === "locked" ? "Buka kunci" : "Kunci akaun"}</button>
       </div>
     </div>
@@ -176,8 +186,8 @@ export async function detail(root, [id]) {
     <section class="card">
       <h2 class="h2">Sejarah bayaran langganan</h2>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Tarikh</th><th>Kaedah</th><th>Rujukan</th><th>Status</th><th class="num">Jumlah</th></tr></thead>
-        <tbody>${pays.map((p) => `<tr><td class="nowrap">${fmtDate(p.createdAt)}</td><td>${esc(methodName(p.method))}</td><td>${esc(p.ref)}</td><td><span class="tag ${p.status === "approved" ? "tag-ok" : p.status === "rejected" ? "tag-bad" : "tag-warn"}">${p.status === "approved" ? "Disahkan" : p.status === "rejected" ? "Ditolak" : "Menunggu"}</span></td><td class="num">${rm(p.amount || PRICE)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted small">Tiada rekod.</td></tr>`}</tbody>
+        <thead><tr><th>Tarikh</th><th>Pakej</th><th>Kaedah</th><th>Rujukan</th><th>Status</th><th class="num">Jumlah</th></tr></thead>
+        <tbody>${pays.map((p) => `<tr><td class="nowrap">${fmtDate(p.createdAt)}</td><td>${esc(planName(p))}</td><td>${esc(methodName(p.method))}</td><td>${esc(p.ref)}</td><td><span class="tag ${p.status === "approved" ? "tag-ok" : p.status === "rejected" ? "tag-bad" : "tag-warn"}">${p.status === "approved" ? "Disahkan" : p.status === "rejected" ? "Ditolak" : "Menunggu"}</span></td><td class="num">${rm(p.amount || PRICE)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted small">Tiada rekod.</td></tr>`}</tbody>
       </table></div>
     </section>
     <p class="muted small">Untuk memadam akaun dan semua data atas permintaan pemilik, padam dokumen <code>businesses/${esc(b.id)}</code> beserta sub-koleksinya di Firebase Console, dan pengguna di Authentication.</p>`;
@@ -185,6 +195,10 @@ export async function detail(root, [id]) {
   root.querySelector("#ext").addEventListener("click", async () => {
     if (!(await confirmBox(`Beri ${b.name} Pro 30 hari?`, { okLabel: "Beri Pro" }))) return;
     try { const n = await extend(b); toast(`Aktif hingga ${fmtDate(n)}.`); detail(root, [id]); } catch (e) { toast(authError(e), "bad"); }
+  });
+  root.querySelector("#ext-pos").addEventListener("click", async () => {
+    if (!(await confirmBox(`Beri ${b.name} Add-on POS 30 hari? (POS hanya berfungsi jika akaun juga Pro.)`, { okLabel: "Beri POS" }))) return;
+    try { const n = await extend(b, null, "pos"); toast(`POS aktif hingga ${fmtDate(n)}.`); detail(root, [id]); } catch (e) { toast(authError(e), "bad"); }
   });
   root.querySelector("#lock").addEventListener("click", async () => {
     const locking = b.status !== "locked";

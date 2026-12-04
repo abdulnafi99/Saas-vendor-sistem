@@ -22,6 +22,7 @@ const routes = {
   receipt: () => import("./views/stock.js").then((m) => m.receipt),
   payment: () => import("./views/payments.js").then((m) => m.default),
   reports: () => import("./views/reports.js").then((m) => m.default),
+  pos: () => import("./views/pos.js").then((m) => m.default),
   settings: () => import("./views/settings.js").then((m) => m.settings),
   subscribe: () => import("./views/settings.js").then((m) => m.subscribe),
   admin: () => import("./views/admin.js").then((m) => m.list),
